@@ -10,29 +10,33 @@
 mod config;
 mod scanner;
 
+use std::sync::Arc;
 use std::time::Instant;
+
+use tokio::sync::Semaphore;
 
 use crate::{
     config::Config,
     scanner::{ScanOutcome, with_port},
 };
 
-struct OutcomeReport<'a> {
-    host: &'a str,
+struct OutcomeReport {
+    host: String,
     port: u16,
     outcome: ScanOutcome,
 }
 
-fn main() -> anyhow::Result<()> {
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
     let started_at = Instant::now();
     let config = Config::from_args()?;
-    run(config)?;
+    run(config).await?;
     let elapsed = started_at.elapsed();
     println!("\nRan for {:?}", elapsed);
     Ok(())
 }
 
-fn run(config: Config) -> anyhow::Result<()> {
+async fn run(config: Config) -> anyhow::Result<()> {
     let (hosts, ports, report_closed_ports) = match config {
         Config::Vanilla(hosts) => {
             println!("Scanning host(s): {} (vanilla)", hosts.join(","));
@@ -44,14 +48,16 @@ fn run(config: Config) -> anyhow::Result<()> {
         }
     };
 
+    let semaphore = Arc::new(Semaphore::new(100));
     let mut outcomes = Vec::with_capacity(hosts.len() * ports.len());
+    let mut join_handles = Vec::with_capacity(hosts.len() * ports.len());
 
     for host in &hosts {
         // initial host check
         const CHECK_PORT: u16 = 80;
         if let ScanOutcome::ResolveFailed(e) = with_port(host, CHECK_PORT) {
             outcomes.push(OutcomeReport {
-                host,
+                host: host.clone(),
                 port: CHECK_PORT,
                 outcome: ScanOutcome::ResolveFailed(e),
             });
@@ -60,12 +66,25 @@ fn run(config: Config) -> anyhow::Result<()> {
         }
 
         for port in &ports {
-            outcomes.push(OutcomeReport {
-                host,
-                port: *port,
-                outcome: with_port(host, *port),
+            let semaphore = semaphore.clone();
+            let host = host.clone();
+            let port = *port;
+            let join_handle = tokio::spawn(async move {
+                let _permit = semaphore.acquire().await.unwrap();
+                let outcome = with_port(&host, port);
+                OutcomeReport {
+                    host,
+                    port,
+                    outcome,
+                }
             });
+            join_handles.push(join_handle);
         }
+    }
+
+    for join_handle in join_handles {
+        let outcome = join_handle.await?;
+        outcomes.push(outcome);
     }
 
     for report in outcomes {

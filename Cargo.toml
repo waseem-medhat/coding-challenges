@@ -8,6 +8,7 @@ anyhow = "1.0"
 assert_cmd = "2.2.2"
 clap = { version = "4.6.1", features = ["derive"] }
 predicates = "3.1.4"
+tokio = { version = "1.53.0", features = ["sync", "macros", "rt-multi-thread"] }
 
 [lints.rust]
 missing_docs = "warn"
