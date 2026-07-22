@@ -5,6 +5,30 @@
 //! - TODO
 //!   - Complete challenge
 //!
+
+use std::net::UdpSocket;
+
+use anyhow::Context;
+
+use crate::buildmsg::build_sample_message;
 mod buildmsg;
 
-fn main() {}
+fn main() -> anyhow::Result<()> {
+    let message = build_sample_message();
+    let socket = UdpSocket::bind("0.0.0.0:0").with_context(|| "couldn't bind socket")?;
+    socket
+        .send_to(&message, "8.8.8.8:53")
+        .with_context(|| "couldn't send message")?;
+    println!("here");
+
+    let mut resp = [0; 64];
+    let (resp_bytes, addr) = socket.recv_from(&mut resp)?;
+
+    for byte in resp {
+        print!("{:02x}", byte);
+    }
+
+    println!("\n{addr} wrote {resp_bytes} bytes");
+
+    Ok(())
+}
