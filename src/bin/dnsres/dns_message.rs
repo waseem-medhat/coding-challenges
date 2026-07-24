@@ -13,11 +13,43 @@ impl DnsMessage {
 }
 
 struct DnsHeader {
+    /// Identifier (RFC: ID)
     id: u16,
-    flags: u16,
+
+    /// Whether the message is a response or a query (RFC: QR)
+    is_response: bool,
+
+    /// Kind of query (RFC: OPCODE)
+    /// Encoded into 4 bits
+    opcode: u8,
+
+    /// Whether the responding NS is authoritative (RFC: AA)
+    authoritative_answer: bool,
+
+    /// Whether the message was truncated
+    truncation: bool,
+
+    /// Whether the query should be pursued recursively (RFC: RD)
+    /// The value in the query gets copied in the response.
+    recursion_desired: bool,
+
+    /// Whether the responding NS supports recursion (RFC: RA)
+    recursion_available: bool,
+
+    /// Response code (RFC: RCODE)
+    /// Encoded into 4 bits
+    response_code: u8,
+
+    /// Number of questions (RFC: QDCOUNT)
     qd_count: u16,
+
+    /// Number of answers (RFC: ANCOUNT)
     an_count: u16,
+
+    /// Number of NS resource records (RFC: NSCOUNT)
     ns_count: u16,
+
+    /// Number of additional resource records (RFC: ARCOUNT)
     ar_count: u16,
 }
 
@@ -25,12 +57,21 @@ impl DnsHeader {
     fn encode(&self) -> Vec<u8> {
         let mut encoded = Vec::with_capacity(96);
         encoded.append(&mut self.id.to_be_bytes().to_vec());
-        encoded.append(&mut self.flags.to_be_bytes().to_vec());
+        encoded.append(&mut self.encode_flags());
         encoded.append(&mut self.qd_count.to_be_bytes().to_vec());
         encoded.append(&mut self.an_count.to_be_bytes().to_vec());
         encoded.append(&mut self.ns_count.to_be_bytes().to_vec());
         encoded.append(&mut self.ar_count.to_be_bytes().to_vec());
         encoded
+    }
+
+    fn encode_flags(&self) -> Vec<u8> {
+        let first_byte = (u8::from(self.is_response) << 7)
+            + (self.opcode << 3)
+            + (u8::from(self.authoritative_answer) << 2)
+            + (u8::from(self.recursion_desired));
+
+        vec![first_byte, self.response_code]
     }
 }
 
@@ -104,7 +145,13 @@ pub fn build_query_message(domain: String) -> Vec<u8> {
     println!("using id {:02x}{:02x}", id_bytes[0], id_bytes[1]);
     let header = DnsHeader {
         id,
-        flags: 0x0100,
+        is_response: false,
+        response_code: 0,
+        authoritative_answer: false,
+        opcode: 0,
+        truncation: false,
+        recursion_desired: true,
+        recursion_available: false,
         qd_count: 1,
         an_count: 0,
         ns_count: 0,
