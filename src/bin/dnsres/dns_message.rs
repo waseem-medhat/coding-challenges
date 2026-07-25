@@ -1,9 +1,25 @@
+// masks for the 1st byte of flags
+const MASK_QR: u8 = 0b10000000;
+const MASK_OPCODE: u8 = 0b01111000;
+const MASK_AA: u8 = 0b00000100;
+const MASK_TC: u8 = 0b00000010;
+const MASK_RD: u8 = 0b00000001;
+
+// masks for the 2ndt byte of flags
+const MASK_RA: u8 = 0b10000000;
+const MASK_RCODE: u8 = 0b00001111;
+
 pub struct DnsMessage {
     header: DnsHeader,
     question: DnsQuestion,
 }
 
 impl DnsMessage {
+    pub fn from_response(response: &[u8; 64]) {
+        let header = DnsHeader::from_bytes(&response[..=12]);
+        println!("{:#?}", header);
+    }
+
     fn encode(&self) -> Vec<u8> {
         let mut encoded = Vec::with_capacity(96);
         encoded.append(&mut self.header.encode());
@@ -12,6 +28,7 @@ impl DnsMessage {
     }
 }
 
+#[derive(Debug)]
 struct DnsHeader {
     /// Identifier (RFC: ID)
     id: u16,
@@ -54,6 +71,26 @@ struct DnsHeader {
 }
 
 impl DnsHeader {
+    fn from_bytes(bytes: &[u8]) -> Self {
+        Self {
+            id: u16::from_be_bytes([bytes[0], bytes[1]]),
+
+            is_response: (bytes[2] & MASK_QR) != 0,
+            opcode: (bytes[2] & MASK_OPCODE) << 3,
+            authoritative_answer: (bytes[2] & MASK_AA) != 0,
+            truncation: (bytes[2] & MASK_TC) != 0,
+            recursion_desired: (bytes[2] & MASK_RD) != 0,
+
+            recursion_available: (bytes[3] & MASK_RA) != 0,
+            response_code: bytes[3] & MASK_RCODE,
+
+            qd_count: u16::from_be_bytes([bytes[4], bytes[5]]),
+            an_count: u16::from_be_bytes([bytes[6], bytes[7]]),
+            ns_count: u16::from_be_bytes([bytes[8], bytes[9]]),
+            ar_count: u16::from_be_bytes([bytes[10], bytes[11]]),
+        }
+    }
+
     fn encode(&self) -> Vec<u8> {
         let mut encoded = Vec::with_capacity(96);
         encoded.append(&mut self.id.to_be_bytes().to_vec());

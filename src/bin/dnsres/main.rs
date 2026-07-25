@@ -11,7 +11,7 @@ use std::net::UdpSocket;
 
 use anyhow::Context;
 
-use crate::dns_message::build_query_message;
+use crate::dns_message::{DnsMessage, build_query_message};
 
 fn main() -> anyhow::Result<()> {
     let message = build_query_message(String::from("dns.google.com"));
@@ -28,6 +28,7 @@ fn main() -> anyhow::Result<()> {
     }
 
     println!("\n{addr} wrote {resp_bytes} bytes");
+    DnsMessage::from_response(&resp);
 
     Ok(())
 }
