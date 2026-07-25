@@ -16,8 +16,9 @@ pub struct DnsMessage {
 
 impl DnsMessage {
     pub fn from_response(response: &[u8; 64]) {
-        let header = DnsHeader::from_bytes(&response[..=12]);
-        println!("{:#?}", header);
+        let _header = DnsHeader::from_bytes(&response[..=11]);
+        let question = DnsQuestion::from_bytes(&response[12..]);
+        println!("{:#?}", question);
     }
 
     fn encode(&self) -> Vec<u8> {
@@ -112,6 +113,7 @@ impl DnsHeader {
     }
 }
 
+#[derive(Debug)]
 struct DnsQuestion {
     domain: String,
     query_type: QueryType,
@@ -119,6 +121,20 @@ struct DnsQuestion {
 }
 
 impl DnsQuestion {
+    fn from_bytes(bytes: &[u8]) -> Self {
+        let (domain, n_domain_bytes) = Self::decode_domain(bytes);
+        let query_type = QueryType::decode(bytes[n_domain_bytes + 1])
+            .expect("qtype must be decoded to a valid value");
+        let query_class = QueryClass::decode(bytes[n_domain_bytes + 3])
+            .expect("qclass must be decoded to a valid value");
+
+        Self {
+            domain,
+            query_type,
+            query_class,
+        }
+    }
+
     /// Encodes the DNS question into a vector of bytes.
     fn encode(&self) -> Vec<u8> {
         let mut encoded = Vec::new();
@@ -148,13 +164,46 @@ impl DnsQuestion {
         encoded.push(0);
         encoded
     }
+
+    /// Decodes a domain from the DNS question bytes, returning the decoded domain `String` and the
+    /// number of bytes read.
+    ///
+    /// Each domain label is prepended by its length, and the whole encoded domain ends with a zero
+    /// terminator.
+    ///
+    fn decode_domain(bytes: &[u8]) -> (String, usize) {
+        let mut domain = String::new();
+        let mut cursor = 0;
+        while bytes[cursor] != 0 {
+            let label_len = bytes[cursor];
+            let label_bytes = bytes[(cursor + 1)..(cursor + label_len as usize + 1)].to_vec();
+            let label = String::from_utf8(label_bytes).expect("encoded domain must be utf-8");
+            println!("label: {label}");
+            if domain.is_empty() {
+                domain.push_str(&label);
+            } else {
+                domain.push('.');
+                domain.push_str(&label);
+            }
+            cursor += 1 + label_len as usize;
+        }
+        (domain, cursor + 1)
+    }
 }
 
+#[derive(Debug)]
 enum QueryType {
     A,
 }
 
 impl QueryType {
+    fn decode(byte: u8) -> Option<Self> {
+        match byte {
+            1 => Some(Self::A),
+            _ => None,
+        }
+    }
+
     fn encode(&self) -> Vec<u8> {
         let code: u16 = match self {
             QueryType::A => 1,
@@ -163,11 +212,18 @@ impl QueryType {
     }
 }
 
+#[derive(Debug)]
 enum QueryClass {
     IN,
 }
 
 impl QueryClass {
+    fn decode(byte: u8) -> Option<Self> {
+        match byte {
+            1 => Some(Self::IN),
+            _ => None,
+        }
+    }
     fn encode(&self) -> Vec<u8> {
         let code: u16 = match self {
             QueryClass::IN => 1,
@@ -232,6 +288,18 @@ mod test {
             0x6d, 0x00,
         ];
         assert_eq!(DnsQuestion::encode_domain(domain), expect)
+    }
+
+    #[test]
+    fn domain_decoding() {
+        let encoded = vec![
+            0x03, 0x64, 0x6e, 0x73, 0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x03, 0x63, 0x6f,
+            0x6d, 0x00,
+        ];
+        let expect = String::from("dns.google.com");
+        let (decoded, n_bytes) = DnsQuestion::decode_domain(&encoded);
+        assert_eq!(decoded, expect);
+        assert_eq!(n_bytes, encoded.len());
     }
 
     #[test]
