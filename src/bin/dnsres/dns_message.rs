@@ -1,3 +1,5 @@
+use std::net::Ipv4Addr;
+
 // masks for the 1st byte of flags
 const MASK_QR: u8 = 0b10000000;
 const MASK_OPCODE: u8 = 0b01111000;
@@ -12,13 +14,20 @@ const MASK_RCODE: u8 = 0b00001111;
 pub struct DnsMessage {
     header: DnsHeader,
     question: DnsQuestion,
+    resource_record: Option<DnsResourceRecord>,
 }
 
 impl DnsMessage {
     pub fn from_response(response: &[u8; 64]) {
-        let _header = DnsHeader::from_bytes(&response[..=11]);
-        let question = DnsQuestion::from_bytes(&response[12..]);
+        let header = DnsHeader::from_bytes(&response[..12]);
+        println!("{:#?}", header);
+
+        let offset = 12;
+        let (question, n_question_bytes) = DnsQuestion::from_bytes(&response[offset..]);
         println!("{:#?}", question);
+
+        let offset = offset + n_question_bytes;
+        DnsResourceRecord::from_bytes(&response[offset..])
     }
 
     fn encode(&self) -> Vec<u8> {
@@ -116,23 +125,25 @@ impl DnsHeader {
 #[derive(Debug)]
 struct DnsQuestion {
     domain: String,
-    query_type: QueryType,
-    query_class: QueryClass,
+    query_type: RecordType,
+    query_class: RecordClass,
 }
 
 impl DnsQuestion {
-    fn from_bytes(bytes: &[u8]) -> Self {
+    fn from_bytes(bytes: &[u8]) -> (Self, usize) {
         let (domain, n_domain_bytes) = Self::decode_domain(bytes);
-        let query_type = QueryType::decode(bytes[n_domain_bytes + 1])
+        let query_type = RecordType::decode(bytes[n_domain_bytes + 1])
             .expect("qtype must be decoded to a valid value");
-        let query_class = QueryClass::decode(bytes[n_domain_bytes + 3])
+        let query_class = RecordClass::decode(bytes[n_domain_bytes + 3])
             .expect("qclass must be decoded to a valid value");
 
-        Self {
+        let question = Self {
             domain,
             query_type,
             query_class,
-        }
+        };
+
+        (question, n_domain_bytes + 4)
     }
 
     /// Encodes the DNS question into a vector of bytes.
@@ -178,7 +189,6 @@ impl DnsQuestion {
             let label_len = bytes[cursor];
             let label_bytes = bytes[(cursor + 1)..(cursor + label_len as usize + 1)].to_vec();
             let label = String::from_utf8(label_bytes).expect("encoded domain must be utf-8");
-            println!("label: {label}");
             if domain.is_empty() {
                 domain.push_str(&label);
             } else {
@@ -191,12 +201,16 @@ impl DnsQuestion {
     }
 }
 
+/// Represents the type of query or resource record.
+///
+/// In the RFC, it is a subset of the TYPE (and QTYPE) values.
+///
 #[derive(Debug)]
-enum QueryType {
+enum RecordType {
     A,
 }
 
-impl QueryType {
+impl RecordType {
     fn decode(byte: u8) -> Option<Self> {
         match byte {
             1 => Some(Self::A),
@@ -206,18 +220,18 @@ impl QueryType {
 
     fn encode(&self) -> Vec<u8> {
         let code: u16 = match self {
-            QueryType::A => 1,
+            RecordType::A => 1,
         };
         code.to_be_bytes().to_vec()
     }
 }
 
 #[derive(Debug)]
-enum QueryClass {
+enum RecordClass {
     IN,
 }
 
-impl QueryClass {
+impl RecordClass {
     fn decode(byte: u8) -> Option<Self> {
         match byte {
             1 => Some(Self::IN),
@@ -226,7 +240,7 @@ impl QueryClass {
     }
     fn encode(&self) -> Vec<u8> {
         let code: u16 = match self {
-            QueryClass::IN => 1,
+            RecordClass::IN => 1,
         };
         code.to_be_bytes().to_vec()
     }
@@ -253,28 +267,45 @@ pub fn build_query_message(domain: String) -> Vec<u8> {
 
     let question = DnsQuestion {
         domain,
-        query_type: QueryType::A,
-        query_class: QueryClass::IN,
+        query_type: RecordType::A,
+        query_class: RecordClass::IN,
     };
 
-    DnsMessage { header, question }.encode()
+    let message = DnsMessage {
+        header,
+        question,
+        resource_record: None,
+    };
+
+    message.encode()
 }
 
-// Builds a hard-coded sample DNS message for testing
-// pub fn build_sample_message() -> Vec<u8> {
-//     let header = build_header();
-//     let question = build_question("dns.google.com");
-//
-//     header.iter().chain(question.iter()).copied().collect()
-// }
+struct DnsResourceRecord {
+    // Domain name (RFC: NAME)
+    domain: Ipv4Addr,
 
-// fn build_question(domain: &str) -> Vec<u8> {
-//     let mut encoded_domain = encode_domain(domain);
-//     let mut question = Vec::with_capacity(encoded_domain.len() + 4);
-//     question.append(&mut encoded_domain);
-//     question.append(&mut vec![0x00, 0x01, 0x00, 0x01]);
-//     question
-// }
+    // Record type (RFC: TYPE)
+    record_type: RecordType,
+
+    // Record class (RFC: CLASS)
+    record_class: RecordClass,
+
+    // TTL (RFC: TTL)
+    ttl: u32,
+
+    // Length of record data (RFC: RDLENGTH)
+    data_len: u16,
+
+    // Record data (RFC: RDATA)
+    data: Vec<u8>,
+}
+
+impl DnsResourceRecord {
+    fn from_bytes(bytes: &[u8]) {
+        let ip = Ipv4Addr::new(bytes[0], bytes[1], bytes[2], bytes[3]);
+        println!("{}", ip);
+    }
+}
 
 #[cfg(test)]
 mod test {
