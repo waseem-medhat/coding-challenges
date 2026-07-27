@@ -27,7 +27,9 @@ impl DnsMessage {
         println!("{:#?}", question);
 
         let offset = offset + n_question_bytes;
-        DnsResourceRecord::from_bytes(&response[offset..])
+        let record = DnsResourceRecord::from_bytes(response, offset);
+
+        println!("{:#?}", record);
     }
 
     fn encode(&self) -> Vec<u8> {
@@ -280,9 +282,10 @@ pub fn build_query_message(domain: String) -> Vec<u8> {
     message.encode()
 }
 
+#[derive(Debug)]
 struct DnsResourceRecord {
     // Domain name (RFC: NAME)
-    domain: Ipv4Addr,
+    domain: String,
 
     // Record type (RFC: TYPE)
     record_type: RecordType,
@@ -301,9 +304,55 @@ struct DnsResourceRecord {
 }
 
 impl DnsResourceRecord {
-    fn from_bytes(bytes: &[u8]) {
-        let ip = Ipv4Addr::new(bytes[0], bytes[1], bytes[2], bytes[3]);
-        println!("{}", ip);
+    /// Parses a resource record from the given bytes, which begins at the given offset.
+    ///
+    /// The need for passing in the full message bytes + offset is that the domain name might use
+    /// the compression format that includes pointers to earlier parts of the message (see RFC
+    /// section 4.1.4)
+    ///
+    fn from_bytes(bytes: &[u8], record_offset: usize) -> Self {
+        let mut offset = record_offset;
+
+        // assume for now that the domain name is always compressed and the offset is fully
+        // contained in the 2nd byte
+        let domain_location = bytes[record_offset + 1] as usize;
+        let (domain, _) = DnsQuestion::decode_domain(&bytes[domain_location..]);
+        offset += 2;
+
+        let record_type =
+            RecordType::decode(bytes[offset + 1]).expect("bytes must decode to record type");
+        offset += 2;
+
+        let record_class = RecordClass::decode(bytes[offset + 1]).unwrap_or_else(|| {
+            panic!("bytes must decode to record class {:x?}", bytes[offset + 1])
+        });
+        offset += 2;
+
+        let ttl_bytes = bytes[offset..offset + 4]
+            .as_array::<4>()
+            .expect("must find ttl bytes");
+        let ttl = u32::from_be_bytes(*ttl_bytes);
+        offset += 4;
+
+        let data_len = u16::from_be_bytes([bytes[offset], bytes[offset + 1]]);
+        assert_eq!(data_len, 4);
+        offset += 2;
+
+        let data = vec![
+            bytes[offset],
+            bytes[offset + 1],
+            bytes[offset + 2],
+            bytes[offset + 3],
+        ];
+
+        Self {
+            domain,
+            record_type,
+            record_class,
+            ttl,
+            data_len,
+            data,
+        }
     }
 }
 
