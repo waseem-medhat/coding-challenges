@@ -5,13 +5,17 @@
 //! - TODO
 //!   - Complete challenge
 //!
-mod dns_message;
+mod domain;
+mod header;
+mod message;
+mod question;
+mod resource_record;
 
 use std::net::UdpSocket;
 
 use anyhow::Context;
 
-use crate::dns_message::{DnsMessage, build_query_message};
+use crate::message::{Message, build_query_message};
 
 fn main() -> anyhow::Result<()> {
     let message = build_query_message(String::from("dns.google.com"));
@@ -20,15 +24,19 @@ fn main() -> anyhow::Result<()> {
         .send_to(&message, "8.8.8.8:53")
         .with_context(|| "couldn't send message")?;
 
-    let mut resp = [0; 512];
-    let (resp_bytes, addr) = socket.recv_from(&mut resp)?;
+    let mut resp_buf = [0; 512];
+    let (resp_bytes, addr) = socket.recv_from(&mut resp_buf)?;
 
-    for byte in resp {
+    for byte in resp_buf {
         print!("{:02x}", byte);
     }
 
     println!("\n{addr} wrote {resp_bytes} bytes");
-    DnsMessage::from_response(&resp);
+    let message = Message::from_response(&resp_buf);
+
+    println!("{:?}", message.header);
+    println!("{:?}", message.question);
+    println!("{:#?}", message.resource_records);
 
     Ok(())
 }
