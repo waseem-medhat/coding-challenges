@@ -18,18 +18,26 @@ pub struct DnsMessage {
 }
 
 impl DnsMessage {
-    pub fn from_response(response: &[u8; 64]) {
+    pub fn from_response(response: &[u8; 512]) {
         let header = DnsHeader::from_bytes(&response[..12]);
         println!("{:#?}", header);
+        let mut offset = 12;
 
-        let offset = 12;
         let (question, n_question_bytes) = DnsQuestion::from_bytes(&response[offset..]);
-        println!("{:#?}", question);
+        println!("\nParsed question:\n{:#?}", question);
+        offset += n_question_bytes;
 
-        let offset = offset + n_question_bytes;
-        let record = DnsResourceRecord::from_bytes(response, offset);
-
-        println!("{:#?}", record);
+        loop {
+            if response.get(offset).copied().unwrap_or_default() == 0 {
+                break;
+            }
+            let (record, n_record_bytes) = DnsResourceRecord::from_bytes(response, offset);
+            println!(
+                "\nParsed {} bytes as record:\n{:#?}",
+                n_record_bytes, record
+            );
+            offset += n_record_bytes;
+        }
     }
 
     fn encode(&self) -> Vec<u8> {
@@ -251,7 +259,6 @@ impl RecordClass {
 pub fn build_query_message(domain: String) -> Vec<u8> {
     let id: u16 = rand::random();
     let id_bytes = id.to_be_bytes();
-    println!("using id {:02x}{:02x}", id_bytes[0], id_bytes[1]);
     let header = DnsHeader {
         id,
         is_response: false,
@@ -304,13 +311,14 @@ struct DnsResourceRecord {
 }
 
 impl DnsResourceRecord {
-    /// Parses a resource record from the given bytes, which begins at the given offset.
+    /// Parses a resource record from the given bytes, which begins at the given offset, and returns
+    /// the parsed record and the number of bytes read.
     ///
     /// The need for passing in the full message bytes + offset is that the domain name might use
     /// the compression format that includes pointers to earlier parts of the message (see RFC
     /// section 4.1.4)
     ///
-    fn from_bytes(bytes: &[u8], record_offset: usize) -> Self {
+    fn from_bytes(bytes: &[u8], record_offset: usize) -> (Self, usize) {
         let mut offset = record_offset;
 
         // assume for now that the domain name is always compressed and the offset is fully
@@ -344,15 +352,19 @@ impl DnsResourceRecord {
             bytes[offset + 2],
             bytes[offset + 3],
         ];
+        offset += 4;
 
-        Self {
+        let record = Self {
             domain,
             record_type,
             record_class,
             ttl,
             data_len,
             data,
-        }
+        };
+
+        // we subtract the initial record offset to return the number of record bytes parsed
+        (record, offset - record_offset)
     }
 }
 

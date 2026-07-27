@@ -20,7 +20,7 @@ fn main() -> anyhow::Result<()> {
         .send_to(&message, "8.8.8.8:53")
         .with_context(|| "couldn't send message")?;
 
-    let mut resp = [0; 64];
+    let mut resp = [0; 512];
     let (resp_bytes, addr) = socket.recv_from(&mut resp)?;
 
     for byte in resp {
