@@ -4,7 +4,9 @@
 //! whole encoded domain ends with a zero byte as a terminator making the total length equal to:
 //! domain length + number of labels + 1.
 //!
-//! Reference: <https://datatracker.ietf.org/doc/html/rfc1035#section-4.1.2>
+//! Reference:
+//!
+//! [3.1. Name space definitions](https://datatracker.ietf.org/doc/html/rfc1035#section-3.1)
 
 /// Encodes a domain in the format needed in the DNS message.
 pub fn encode(domain: &str) -> Vec<u8> {

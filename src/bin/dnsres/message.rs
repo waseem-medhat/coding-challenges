@@ -2,6 +2,7 @@ use crate::header::Header;
 use crate::question::Question;
 use crate::resource_record::{RecordClass, RecordType, ResourceRecord};
 
+// A DNS message
 // TODO: make private and use something like DnsQuery/DnsResponse
 #[derive(Debug)]
 pub struct Message {
@@ -11,19 +12,23 @@ pub struct Message {
 }
 
 impl Message {
-    pub fn from_response(response: &[u8; 512]) -> Self {
-        let header = Header::from_bytes(&response[..12]);
+    /// Parses the DNS header from the given 512-byte array
+    pub fn from_bytes(response_bytes: &[u8; 512]) -> Self {
+        let header_bytes = &response_bytes[..12]
+            .as_array()
+            .expect("there must be 12 bytes for the header");
+        let header = Header::from_bytes(header_bytes);
         let mut offset = 12;
 
-        let (question, n_question_bytes) = Question::from_bytes(&response[offset..]);
+        let (question, n_question_bytes) = Question::from_bytes(&response_bytes[offset..]);
         offset += n_question_bytes;
 
         let mut resource_records = vec![];
         loop {
-            if response.get(offset).copied().unwrap_or_default() == 0 {
+            if response_bytes.get(offset).copied().unwrap_or_default() == 0 {
                 break;
             }
-            let (record, n_record_bytes) = ResourceRecord::from_bytes(response, offset);
+            let (record, n_record_bytes) = ResourceRecord::from_bytes(response_bytes, offset);
             resource_records.push(record);
             offset += n_record_bytes;
         }
@@ -37,21 +42,23 @@ impl Message {
 
     fn encode(&self) -> Vec<u8> {
         let mut encoded = Vec::with_capacity(96);
-        encoded.append(&mut self.header.encode());
+        encoded.append(&mut self.header.to_bytes());
         encoded.append(&mut self.question.encode());
         encoded
     }
 }
 
+/// Creates a DNS query message for the given domain.
+/// TODO: minimize assumptions
 pub fn build_query_message(domain: String) -> Vec<u8> {
     let id: u16 = rand::random();
     let header = Header {
         id,
         is_response: false,
         response_code: 0,
-        authoritative_answer: false,
+        is_authoritative: false,
         opcode: 0,
-        truncation: false,
+        is_truncated: false,
         recursion_desired: true,
         recursion_available: false,
         qd_count: 1,

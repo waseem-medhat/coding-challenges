@@ -32,7 +32,11 @@ fn main() -> anyhow::Result<()> {
     }
 
     println!("\n{addr} wrote {resp_bytes} bytes");
-    let message = Message::from_response(&resp_buf);
+    let message = Message::from_bytes(&resp_buf);
+
+    if message.header.is_truncated {
+        eprintln!("WARNING: returned message was truncated")
+    }
 
     println!("{:?}", message.header);
     println!("{:?}", message.question);

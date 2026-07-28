@@ -1,5 +1,10 @@
 use crate::domain;
 
+/// A DNS resource record
+///
+/// Reference:
+///
+/// [4.1.3. Resource record format](https://datatracker.ietf.org/doc/html/rfc1035#section-4.1.3)
 #[derive(Debug)]
 pub struct ResourceRecord {
     // Domain name (RFC: NAME)
@@ -26,14 +31,17 @@ impl ResourceRecord {
     /// the parsed record and the number of bytes read.
     ///
     /// The need for passing in the full message bytes + offset is that the domain name might use
-    /// the compression format that includes pointers to earlier parts of the message (see RFC
-    /// section 4.1.4)
+    /// the compression format that includes pointers to earlier parts of the message.
     ///
+    /// Reference:
+    ///
+    /// [4.1.4. Message compression](https://datatracker.ietf.org/doc/html/rfc1035#section-4.1.4)
     pub fn from_bytes(bytes: &[u8], record_offset: usize) -> (Self, usize) {
         let mut offset = record_offset;
 
         // assume for now that the domain name is always compressed and the offset is fully
         // contained in the 2nd byte
+        // TODO: check if non compressed form is possible
         let domain_location = bytes[record_offset + 1] as usize;
         let (domain, _) = domain::decode(&bytes[domain_location..]);
         offset += 2;
@@ -79,10 +87,13 @@ impl ResourceRecord {
     }
 }
 
-/// Represents the type of query or resource record.
+/// Type of query or resource record.
 ///
-/// In the RFC, it is a subset of the TYPE (and QTYPE) values.
+/// Currently has a subset of TYPE/QTYPE variants and is used interchangeably for both types.
 ///
+/// Reference:
+///
+/// [3.2.2. TYPE values](https://datatracker.ietf.org/doc/html/rfc1035#section-3.2.2)
 #[derive(Debug)]
 pub enum RecordType {
     A,
@@ -104,6 +115,13 @@ impl RecordType {
     }
 }
 
+/// Class of query or resource record.
+///
+/// Currently has a subset of CLASS/QCLASS variants and is used interchangeably for both types.
+///
+/// Reference:
+///
+/// [3.2.4. CLASS values](https://datatracker.ietf.org/doc/html/rfc1035#section-3.2.4)
 #[derive(Debug)]
 pub enum RecordClass {
     IN,

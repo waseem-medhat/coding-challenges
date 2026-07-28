@@ -1,6 +1,11 @@
 use crate::domain;
 use crate::resource_record::{RecordClass, RecordType};
 
+/// A DNS message question
+///
+/// Reference:
+///
+/// [4.1.2. Question section format](https://datatracker.ietf.org/doc/html/rfc1035#section-4.1.2)
 #[derive(Debug)]
 pub struct Question {
     pub domain: String,
@@ -9,6 +14,7 @@ pub struct Question {
 }
 
 impl Question {
+    /// Parses the DNS question from the given byte slice
     pub fn from_bytes(bytes: &[u8]) -> (Self, usize) {
         let (domain, n_domain_bytes) = domain::decode(bytes);
         let query_type = RecordType::decode(bytes[n_domain_bytes + 1])
@@ -25,7 +31,7 @@ impl Question {
         (question, n_domain_bytes + 4)
     }
 
-    /// Encodes the DNS question into a vector of bytes.
+    /// Encodes the DNS question into a vector of bytes
     pub fn encode(&self) -> Vec<u8> {
         let mut encoded = Vec::new();
         encoded.append(&mut domain::encode(&self.domain));
