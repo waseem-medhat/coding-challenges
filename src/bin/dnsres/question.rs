@@ -17,9 +17,9 @@ impl Question {
     /// Parses the DNS question from the given byte slice
     pub fn from_bytes(bytes: &[u8]) -> (Self, usize) {
         let (domain, n_domain_bytes) = domain::decode(bytes);
-        let query_type = RecordType::decode(bytes[n_domain_bytes + 1])
+        let query_type = RecordType::from_byte(bytes[n_domain_bytes + 1])
             .expect("qtype must be decoded to a valid value");
-        let query_class = RecordClass::decode(bytes[n_domain_bytes + 3])
+        let query_class = RecordClass::from_byte(bytes[n_domain_bytes + 3])
             .expect("qclass must be decoded to a valid value");
 
         let question = Self {
@@ -32,11 +32,11 @@ impl Question {
     }
 
     /// Encodes the DNS question into a vector of bytes
-    pub fn encode(&self) -> Vec<u8> {
+    pub fn to_bytes(&self) -> Vec<u8> {
         let mut encoded = Vec::new();
         encoded.append(&mut domain::encode(&self.domain));
-        encoded.append(&mut self.query_type.encode());
-        encoded.append(&mut self.query_class.encode());
+        encoded.append(&mut self.query_type.to_bytes().to_vec());
+        encoded.append(&mut self.query_class.to_bytes().to_vec());
         encoded
     }
 }

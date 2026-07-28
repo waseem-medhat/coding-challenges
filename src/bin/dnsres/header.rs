@@ -5,7 +5,7 @@
 /// Reference:
 ///
 /// [4.1.1. Header section format](https://datatracker.ietf.org/doc/html/rfc1035#section-4.1.1)
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Header {
     /// Identifier (RFC: ID)
     pub id: u16,
@@ -81,24 +81,84 @@ impl Header {
     }
 
     /// Encodes the header into bytes
-    /// TODO: try returning a 12-byte array instead of Vec
-    pub fn to_bytes(&self) -> Vec<u8> {
-        let mut encoded = Vec::with_capacity(12);
-        encoded.append(&mut self.id.to_be_bytes().to_vec());
-        encoded.append(&mut self.encode_flags());
-        encoded.append(&mut self.qd_count.to_be_bytes().to_vec());
-        encoded.append(&mut self.an_count.to_be_bytes().to_vec());
-        encoded.append(&mut self.ns_count.to_be_bytes().to_vec());
-        encoded.append(&mut self.ar_count.to_be_bytes().to_vec());
-        encoded
-    }
+    pub fn to_bytes(&self) -> [u8; 12] {
+        let mut encoded = [0u8; 12];
+        let mut offset = 0;
 
-    fn encode_flags(&self) -> Vec<u8> {
-        let first_byte = (u8::from(self.is_response) << 7)
+        encoded[offset..offset + 2].copy_from_slice(&self.id.to_be_bytes());
+        offset += 2;
+
+        let flags_first_byte = (u8::from(self.is_response) << 7)
             + (self.opcode << 3)
             + (u8::from(self.is_authoritative) << 2)
             + (u8::from(self.recursion_desired));
+        encoded[offset] = flags_first_byte;
+        offset += 1;
 
-        vec![first_byte, self.response_code]
+        // TODO: remove the assumption that recursion_available is always zero
+        let flags_second_byte = self.response_code;
+        encoded[offset] = flags_second_byte;
+        offset += 1;
+
+        encoded[offset..offset + 2].copy_from_slice(&self.qd_count.to_be_bytes());
+        offset += 2;
+
+        encoded[offset..offset + 2].copy_from_slice(&self.an_count.to_be_bytes());
+        offset += 2;
+
+        encoded[offset..offset + 2].copy_from_slice(&self.ns_count.to_be_bytes());
+        offset += 2;
+
+        encoded[offset..offset + 2].copy_from_slice(&self.ar_count.to_be_bytes());
+        encoded
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn header_encoding() {
+        let header = Header {
+            id: 0x16,
+            is_response: false,
+            response_code: 0,
+            is_authoritative: false,
+            opcode: 0,
+            is_truncated: false,
+            recursion_desired: true,
+            recursion_available: false,
+            qd_count: 1,
+            an_count: 0,
+            ns_count: 0,
+            ar_count: 0,
+        };
+        let expect = [
+            0x00, 0x16, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        ];
+        assert_eq!(header.to_bytes(), expect)
+    }
+
+    #[test]
+    fn header_decoding() {
+        let header_bytes = [
+            0x00, 0x16, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        ];
+        let expect = Header {
+            id: 0x16,
+            is_response: false,
+            response_code: 0,
+            is_authoritative: false,
+            opcode: 0,
+            is_truncated: false,
+            recursion_desired: true,
+            recursion_available: false,
+            qd_count: 1,
+            an_count: 0,
+            ns_count: 0,
+            ar_count: 0,
+        };
+        assert_eq!(Header::from_bytes(&header_bytes), expect)
     }
 }

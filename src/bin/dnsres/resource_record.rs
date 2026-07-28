@@ -47,10 +47,10 @@ impl ResourceRecord {
         offset += 2;
 
         let record_type =
-            RecordType::decode(bytes[offset + 1]).expect("bytes must decode to record type");
+            RecordType::from_byte(bytes[offset + 1]).expect("bytes must decode to record type");
         offset += 2;
 
-        let record_class = RecordClass::decode(bytes[offset + 1]).unwrap_or_else(|| {
+        let record_class = RecordClass::from_byte(bytes[offset + 1]).unwrap_or_else(|| {
             panic!("bytes must decode to record class {:x?}", bytes[offset + 1])
         });
         offset += 2;
@@ -100,18 +100,18 @@ pub enum RecordType {
 }
 
 impl RecordType {
-    pub fn decode(byte: u8) -> Option<Self> {
+    pub fn from_byte(byte: u8) -> Option<Self> {
         match byte {
             1 => Some(Self::A),
             _ => None,
         }
     }
 
-    pub fn encode(&self) -> Vec<u8> {
+    pub fn to_bytes(&self) -> [u8; 2] {
         let code: u16 = match self {
             RecordType::A => 1,
         };
-        code.to_be_bytes().to_vec()
+        code.to_be_bytes()
     }
 }
 
@@ -128,16 +128,16 @@ pub enum RecordClass {
 }
 
 impl RecordClass {
-    pub fn decode(byte: u8) -> Option<Self> {
+    pub fn from_byte(byte: u8) -> Option<Self> {
         match byte {
             1 => Some(Self::IN),
             _ => None,
         }
     }
-    pub fn encode(&self) -> Vec<u8> {
+    pub fn to_bytes(&self) -> [u8; 2] {
         let code: u16 = match self {
             RecordClass::IN => 1,
         };
-        code.to_be_bytes().to_vec()
+        code.to_be_bytes()
     }
 }

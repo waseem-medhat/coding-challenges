@@ -40,10 +40,10 @@ impl Message {
         }
     }
 
-    fn encode(&self) -> Vec<u8> {
+    fn to_bytes(&self) -> Vec<u8> {
         let mut encoded = Vec::with_capacity(96);
-        encoded.append(&mut self.header.to_bytes());
-        encoded.append(&mut self.question.encode());
+        encoded.append(&mut self.header.to_bytes().to_vec());
+        encoded.append(&mut self.question.to_bytes());
         encoded
     }
 }
@@ -79,7 +79,7 @@ pub fn build_query_message(domain: String) -> Vec<u8> {
         resource_records: vec![],
     };
 
-    message.encode()
+    message.to_bytes()
 }
 
 #[cfg(test)]
