@@ -35,7 +35,9 @@ impl Query {
         let message = Message {
             header,
             question,
-            resource_records: vec![],
+            answer_records: vec![],
+            authority_records: vec![],
+            additional_records: vec![],
         };
 
         Self { message }
@@ -68,7 +70,7 @@ impl Response {
     }
 
     pub fn resource_records(&self) -> &[ResourceRecord] {
-        &self.message.resource_records
+        &self.message.answer_records
     }
 }
 
@@ -77,7 +79,9 @@ impl Response {
 struct Message {
     header: Header,
     question: Question,
-    resource_records: Vec<ResourceRecord>,
+    answer_records: Vec<ResourceRecord>,
+    authority_records: Vec<ResourceRecord>,
+    additional_records: Vec<ResourceRecord>,
 }
 
 impl Message {
@@ -92,20 +96,45 @@ impl Message {
         let (question, n_question_bytes) = Question::from_bytes(&response_bytes[offset..]);
         offset += n_question_bytes;
 
-        let mut resource_records = vec![];
-        loop {
+        let an_count = header.an_count as usize;
+        let mut answer_records = Vec::with_capacity(an_count);
+        for _ in 0..an_count {
             if response_bytes.get(offset).copied().unwrap_or_default() == 0 {
                 break;
             }
             let (record, n_record_bytes) = ResourceRecord::from_bytes(response_bytes, offset);
-            resource_records.push(record);
+            answer_records.push(record);
+            offset += n_record_bytes;
+        }
+
+        let ns_count = header.ns_count as usize;
+        let mut authority_records = Vec::with_capacity(ns_count);
+        for _ in 0..ns_count {
+            if response_bytes.get(offset).copied().unwrap_or_default() == 0 {
+                break;
+            }
+            let (record, n_record_bytes) = ResourceRecord::from_bytes(response_bytes, offset);
+            authority_records.push(record);
+            offset += n_record_bytes;
+        }
+
+        let ar_count = header.ar_count as usize;
+        let mut additional_records = Vec::with_capacity(ar_count);
+        for _ in 0..ar_count {
+            if response_bytes.get(offset).copied().unwrap_or_default() == 0 {
+                break;
+            }
+            let (record, n_record_bytes) = ResourceRecord::from_bytes(response_bytes, offset);
+            additional_records.push(record);
             offset += n_record_bytes;
         }
 
         Self {
             header,
             question,
-            resource_records,
+            answer_records,
+            authority_records,
+            additional_records,
         }
     }
 

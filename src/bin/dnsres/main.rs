@@ -30,15 +30,19 @@ fn main() -> anyhow::Result<()> {
         .with_context(|| "couldn't receive udp response")?;
 
     let response = Response::from_bytes(&resp_buf);
-    if response.header().is_truncated {
+    let res_header = response.header();
+    if res_header.is_truncated {
         eprintln!("WARNING: returned message was truncated")
     }
     println!("Response received from {addr}, size: {resp_bytes} bytes");
 
     println!(
-        "Header: ID: {}, Queries: {}",
-        response.header().id,
-        response.header().qd_count
+        "ID: {}, Questions: {}, Answers: {}, NS: {}, Additional: {}",
+        res_header.id,
+        res_header.qd_count,
+        res_header.an_count,
+        res_header.ns_count,
+        res_header.ar_count
     );
 
     println!("\nQuestions:");
