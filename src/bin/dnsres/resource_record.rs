@@ -1,6 +1,7 @@
 use std::{fmt::Display, net::Ipv4Addr};
 
 use anyhow::anyhow;
+use clap::ValueEnum;
 
 use crate::domain;
 
@@ -161,7 +162,7 @@ impl RawRecord {
 /// Reference:
 ///
 /// [3.2.2. TYPE values](https://datatracker.ietf.org/doc/html/rfc1035#section-3.2.2)
-#[derive(Debug)]
+#[derive(Clone, Debug, ValueEnum)]
 pub enum RecordType {
     A,
     NS,
