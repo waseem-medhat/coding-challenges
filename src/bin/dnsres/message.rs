@@ -2,18 +2,87 @@ use crate::header::Header;
 use crate::question::Question;
 use crate::resource_record::{RecordClass, RecordType, ResourceRecord};
 
-// A DNS message
-// TODO: make private and use something like DnsQuery/DnsResponse
+// A wrapper for the DNS message format that represents a query
 #[derive(Debug)]
-pub struct Message {
-    pub header: Header,
-    pub question: Question,
-    pub resource_records: Vec<ResourceRecord>,
+pub struct Query {
+    message: Message,
+}
+
+impl Query {
+    pub fn new(domain: &str) -> Self {
+        let id: u16 = rand::random();
+        let header = Header {
+            id,
+            is_response: false,
+            response_code: 0,
+            is_authoritative: false,
+            opcode: 0,
+            is_truncated: false,
+            recursion_desired: true,
+            recursion_available: false,
+            qd_count: 1,
+            an_count: 0,
+            ns_count: 0,
+            ar_count: 0,
+        };
+
+        let question = Question {
+            domain: String::from(domain),
+            query_type: RecordType::A,
+            query_class: RecordClass::IN,
+        };
+
+        let message = Message {
+            header,
+            question,
+            resource_records: vec![],
+        };
+
+        Self { message }
+    }
+
+    pub fn to_bytes(&self) -> Vec<u8> {
+        self.message.to_bytes()
+    }
+}
+
+// A wrapper for the DNS message format that represents a response
+#[derive(Debug)]
+pub struct Response {
+    message: Message,
+}
+
+impl Response {
+    pub fn from_bytes(response_bytes: &[u8; 512]) -> Self {
+        Self {
+            message: Message::from_bytes(response_bytes),
+        }
+    }
+
+    pub fn header(&self) -> &Header {
+        &self.message.header
+    }
+
+    pub fn question(&self) -> &Question {
+        &self.message.question
+    }
+
+    pub fn resource_records(&self) -> &[ResourceRecord] {
+        &self.message.resource_records
+    }
+}
+
+// A DNS message
+#[derive(Debug)]
+struct Message {
+    header: Header,
+    question: Question,
+    resource_records: Vec<ResourceRecord>,
 }
 
 impl Message {
     /// Parses the DNS header from the given 512-byte array
-    pub fn from_bytes(response_bytes: &[u8; 512]) -> Self {
+    fn from_bytes(response_bytes: &[u8; 512]) -> Self {
         let header_bytes = &response_bytes[..12]
             .as_array()
             .expect("there must be 12 bytes for the header");
@@ -48,54 +117,18 @@ impl Message {
     }
 }
 
-/// Creates a DNS query message for the given domain.
-/// TODO: minimize assumptions
-pub fn build_query_message(domain: String) -> Vec<u8> {
-    let id: u16 = rand::random();
-    let header = Header {
-        id,
-        is_response: false,
-        response_code: 0,
-        is_authoritative: false,
-        opcode: 0,
-        is_truncated: false,
-        recursion_desired: true,
-        recursion_available: false,
-        qd_count: 1,
-        an_count: 0,
-        ns_count: 0,
-        ar_count: 0,
-    };
-
-    let question = Question {
-        domain,
-        query_type: RecordType::A,
-        query_class: RecordClass::IN,
-    };
-
-    let message = Message {
-        header,
-        question,
-        resource_records: vec![],
-    };
-
-    message.to_bytes()
-}
-
 #[cfg(test)]
 mod test {
     use super::*;
 
     #[test]
-    fn test_message() {
+    fn query_encoding() {
         let expect = [
             0x00, 0x16, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x64,
             0x6e, 0x73, 0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, 0x00,
             0x00, 0x01, 0x00, 0x01,
         ];
-        assert_eq!(
-            build_query_message(String::from("dns.google.com"))[2..],
-            expect[2..]
-        )
+        let query = Query::new("dns.google.com").to_bytes();
+        assert_eq!(query[2..], expect[2..])
     }
 }
