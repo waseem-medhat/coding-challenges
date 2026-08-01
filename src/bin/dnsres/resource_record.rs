@@ -1,3 +1,5 @@
+use std::{fmt::Display, net::Ipv4Addr};
+
 use crate::domain;
 
 /// A DNS resource record
@@ -8,22 +10,22 @@ use crate::domain;
 #[derive(Debug)]
 pub struct ResourceRecord {
     // Domain name (RFC: NAME)
-    domain: String,
+    pub domain: String,
 
     // Record type (RFC: TYPE)
-    record_type: RecordType,
+    pub record_type: RecordType,
 
     // Record class (RFC: CLASS)
-    record_class: RecordClass,
+    pub record_class: RecordClass,
 
     // TTL (RFC: TTL)
-    ttl: u32,
+    pub ttl: u32,
 
     // Length of record data (RFC: RDLENGTH)
-    data_len: u16,
+    pub data_len: u16,
 
     // Record data (RFC: RDATA)
-    data: Vec<u8>,
+    pub data: Ipv4Addr,
 }
 
 impl ResourceRecord {
@@ -65,12 +67,12 @@ impl ResourceRecord {
         assert_eq!(data_len, 4);
         offset += 2;
 
-        let data = vec![
+        let data = Ipv4Addr::new(
             bytes[offset],
             bytes[offset + 1],
             bytes[offset + 2],
             bytes[offset + 3],
-        ];
+        );
         offset += 4;
 
         let record = Self {
@@ -112,6 +114,15 @@ impl RecordType {
             RecordType::A => 1,
         };
         code.to_be_bytes()
+    }
+}
+
+impl Display for RecordType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let record_type_str = match self {
+            Self::A => "A",
+        };
+        write!(f, "{record_type_str}")
     }
 }
 

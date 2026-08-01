@@ -25,22 +25,34 @@ fn main() -> anyhow::Result<()> {
         .with_context(|| "couldn't send message")?;
 
     let mut resp_buf = [0; 512];
-    let (resp_bytes, addr) = socket.recv_from(&mut resp_buf)?;
+    let (resp_bytes, addr) = socket
+        .recv_from(&mut resp_buf)
+        .with_context(|| "couldn't receive udp response")?;
 
-    for byte in resp_buf {
-        print!("{:02x}", byte);
-    }
-
-    println!("\n{addr} wrote {resp_bytes} bytes");
-    let message = Message::from_bytes(&resp_buf);
-
-    if message.header.is_truncated {
+    let response = Message::from_bytes(&resp_buf);
+    if response.header.is_truncated {
         eprintln!("WARNING: returned message was truncated")
     }
+    println!("Response received from {addr}, size: {resp_bytes} bytes");
 
-    println!("{:?}", message.header);
-    println!("{:?}", message.question);
-    println!("{:#?}", message.resource_records);
+    println!(
+        "Header: ID: {}, Queries: {}",
+        response.header.id, response.header.qd_count
+    );
+
+    println!("\nQuestions:");
+    println!(
+        "{} {}",
+        response.question.query_type, response.question.domain
+    );
+
+    println!("\nRecords:");
+    for record in response.resource_records {
+        println!(
+            "{}  {:?}  {:?}  {:?}",
+            record.domain, record.record_type, record.record_class, record.data
+        )
+    }
 
     Ok(())
 }
