@@ -4,6 +4,7 @@
 //! - Status: **in progress**
 //! - TODO
 //!   - Complete challenge
+//!   - Testing
 //!
 mod domain;
 mod header;
@@ -15,12 +16,17 @@ use std::net::UdpSocket;
 
 use anyhow::Context;
 
-use crate::message::{Query, Response};
+use crate::{
+    message::{Query, Response},
+    resource_record::RecordType,
+};
 
 fn main() -> anyhow::Result<()> {
-    let message = Query::new("dns.google.com");
+    // let message = Query::new("dns.google.com", RecordType::NS);
+    let message = Query::new("dns.google.com", RecordType::A);
     let socket = UdpSocket::bind("0.0.0.0:0").with_context(|| "couldn't bind socket")?;
     socket
+        // .send_to(&message.to_bytes(), "198.41.0.4:53")
         .send_to(&message.to_bytes(), "8.8.8.8:53")
         .with_context(|| "couldn't send message")?;
 
@@ -29,7 +35,7 @@ fn main() -> anyhow::Result<()> {
         .recv_from(&mut resp_buf)
         .with_context(|| "couldn't receive udp response")?;
 
-    let response = Response::from_bytes(&resp_buf);
+    let response = Response::from_bytes(&resp_buf)?;
     let res_header = response.header();
     if res_header.is_truncated {
         eprintln!("WARNING: returned message was truncated")
@@ -47,17 +53,14 @@ fn main() -> anyhow::Result<()> {
 
     println!("\nQuestions:");
     println!(
-        "{} {}",
-        response.question().query_type,
-        response.question().domain
+        "{}  {}",
+        response.question().domain,
+        response.question().query_type
     );
 
     println!("\nRecords:");
     for record in response.resource_records() {
-        println!(
-            "{}  {:?}  {:?}  {:?}",
-            record.domain, record.record_type, record.record_class, record.data
-        )
+        println!("{record}");
     }
 
     Ok(())

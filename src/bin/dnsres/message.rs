@@ -1,6 +1,6 @@
 use crate::header::Header;
 use crate::question::Question;
-use crate::resource_record::{RecordClass, RecordType, ResourceRecord};
+use crate::resource_record::{Record, RecordClass, RecordType};
 
 // A wrapper for the DNS message format that represents a query
 #[derive(Debug)]
@@ -9,8 +9,12 @@ pub struct Query {
 }
 
 impl Query {
-    pub fn new(domain: &str) -> Self {
+    pub fn new(domain: &str, query_type: RecordType) -> Self {
         let id: u16 = rand::random();
+        let recursion_desired = match query_type {
+            RecordType::A => true,
+            RecordType::NS => false,
+        };
         let header = Header {
             id,
             is_response: false,
@@ -18,7 +22,7 @@ impl Query {
             is_authoritative: false,
             opcode: 0,
             is_truncated: false,
-            recursion_desired: true,
+            recursion_desired,
             recursion_available: false,
             qd_count: 1,
             an_count: 0,
@@ -28,7 +32,7 @@ impl Query {
 
         let question = Question {
             domain: String::from(domain),
-            query_type: RecordType::A,
+            query_type,
             query_class: RecordClass::IN,
         };
 
@@ -55,10 +59,9 @@ pub struct Response {
 }
 
 impl Response {
-    pub fn from_bytes(response_bytes: &[u8; 512]) -> Self {
-        Self {
-            message: Message::from_bytes(response_bytes),
-        }
+    pub fn from_bytes(response_bytes: &[u8; 512]) -> anyhow::Result<Self> {
+        let message = Message::from_bytes(response_bytes)?;
+        Ok(Self { message })
     }
 
     pub fn header(&self) -> &Header {
@@ -69,7 +72,7 @@ impl Response {
         &self.message.question
     }
 
-    pub fn resource_records(&self) -> &[ResourceRecord] {
+    pub fn resource_records(&self) -> &[Record] {
         &self.message.answer_records
     }
 }
@@ -79,14 +82,14 @@ impl Response {
 struct Message {
     header: Header,
     question: Question,
-    answer_records: Vec<ResourceRecord>,
-    authority_records: Vec<ResourceRecord>,
-    additional_records: Vec<ResourceRecord>,
+    answer_records: Vec<Record>,
+    authority_records: Vec<Record>,
+    additional_records: Vec<Record>,
 }
 
 impl Message {
     /// Parses the DNS header from the given 512-byte array
-    fn from_bytes(response_bytes: &[u8; 512]) -> Self {
+    fn from_bytes(response_bytes: &[u8; 512]) -> anyhow::Result<Self> {
         let header_bytes = &response_bytes[..12]
             .as_array()
             .expect("there must be 12 bytes for the header");
@@ -102,7 +105,7 @@ impl Message {
             if response_bytes.get(offset).copied().unwrap_or_default() == 0 {
                 break;
             }
-            let (record, n_record_bytes) = ResourceRecord::from_bytes(response_bytes, offset);
+            let (record, n_record_bytes) = Record::from_bytes(response_bytes, offset)?;
             answer_records.push(record);
             offset += n_record_bytes;
         }
@@ -113,7 +116,7 @@ impl Message {
             if response_bytes.get(offset).copied().unwrap_or_default() == 0 {
                 break;
             }
-            let (record, n_record_bytes) = ResourceRecord::from_bytes(response_bytes, offset);
+            let (record, n_record_bytes) = Record::from_bytes(response_bytes, offset)?;
             authority_records.push(record);
             offset += n_record_bytes;
         }
@@ -124,18 +127,20 @@ impl Message {
             if response_bytes.get(offset).copied().unwrap_or_default() == 0 {
                 break;
             }
-            let (record, n_record_bytes) = ResourceRecord::from_bytes(response_bytes, offset);
+            let (record, n_record_bytes) = Record::from_bytes(response_bytes, offset)?;
             additional_records.push(record);
             offset += n_record_bytes;
         }
 
-        Self {
+        let message = Self {
             header,
             question,
             answer_records,
             authority_records,
             additional_records,
-        }
+        };
+
+        Ok(message)
     }
 
     fn to_bytes(&self) -> Vec<u8> {
@@ -157,7 +162,7 @@ mod test {
             0x6e, 0x73, 0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, 0x00,
             0x00, 0x01, 0x00, 0x01,
         ];
-        let query = Query::new("dns.google.com").to_bytes();
+        let query = Query::new("dns.google.com", RecordType::A).to_bytes();
         assert_eq!(query[2..], expect[2..])
     }
 }
