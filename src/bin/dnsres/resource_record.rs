@@ -15,110 +15,23 @@ pub enum Record {
 #[derive(Debug)]
 pub struct ARecord {
     domain: String,
-    ttl: u32,
+    // ttl: u32,
     address: Ipv4Addr,
 }
 
 #[derive(Debug)]
 pub struct NsRecord {
     domain: String,
-    ttl: u32,
+    // ttl: u32,
     ns_domain: String,
 }
 
 impl Record {
     pub fn from_bytes(bytes: &[u8], record_offset: usize) -> anyhow::Result<(Self, usize)> {
-        let (raw_record, n_record_bytes) = RawRecord::from_bytes(bytes, record_offset);
-        let record = Self::from_raw(raw_record)?;
-        Ok((record, n_record_bytes))
-    }
-
-    fn from_raw(raw: RawRecord) -> anyhow::Result<Self> {
-        match (raw.record_type, raw.record_class) {
-            (RecordType::A, RecordClass::IN) => {
-                if raw.data_len != 4 {
-                    return Err(anyhow!("got A record with data length {}", raw.data_len));
-                }
-                let a_rec = Self::A(ARecord {
-                    domain: raw.domain,
-                    ttl: raw.ttl,
-                    address: Ipv4Addr::new(raw.data[0], raw.data[1], raw.data[2], raw.data[3]),
-                });
-                Ok(a_rec)
-            }
-
-            (RecordType::NS, RecordClass::IN) => {
-                let (ns_domain, _) = domain::decode(&raw.data);
-                let ns_rec = Self::Ns(NsRecord {
-                    domain: raw.domain,
-                    ttl: raw.ttl,
-                    ns_domain,
-                });
-                Ok(ns_rec)
-            }
-        }
-    }
-}
-
-impl Display for Record {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Record::A(ARecord {
-                domain, address, ..
-            }) => write!(f, "{domain}  A   {address}",),
-            Record::Ns(NsRecord {
-                domain, ns_domain, ..
-            }) => write!(f, "{domain}  NS  {ns_domain}",),
-        }
-    }
-}
-
-/// A DNS resource record
-///
-/// Reference:
-///
-/// [4.1.3. Resource record format](https://datatracker.ietf.org/doc/html/rfc1035#section-4.1.3)
-///
-#[derive(Debug)]
-struct RawRecord {
-    // Domain name (RFC: NAME)
-    domain: String,
-
-    // Record type (RFC: TYPE)
-    record_type: RecordType,
-
-    // Record class (RFC: CLASS)
-    record_class: RecordClass,
-
-    // TTL (RFC: TTL)
-    ttl: u32,
-
-    // Length of record data (RFC: RDLENGTH)
-    data_len: u16,
-
-    // Record data (RFC: RDATA)
-    data: Vec<u8>,
-}
-
-impl RawRecord {
-    /// Parses a resource record from the given bytes, which begins at the given offset, and returns
-    /// the parsed record and the number of bytes read.
-    ///
-    /// The need for passing in the full message bytes + offset is that the domain name might use
-    /// the compression format that includes pointers to earlier parts of the message.
-    ///
-    /// Reference:
-    ///
-    /// [4.1.4. Message compression](https://datatracker.ietf.org/doc/html/rfc1035#section-4.1.4)
-    fn from_bytes(bytes: &[u8], record_offset: usize) -> (Self, usize) {
         let mut offset = record_offset;
 
-        // assume for now that the domain name is always compressed and the offset is fully
-        // contained in the 2nd byte
-        // TODO: check if non compressed form is possible
-        let domain_location = bytes[record_offset + 1] as usize;
-        let (domain, _) = domain::decode(&bytes[domain_location..]);
-        offset += 2;
+        let (domain, n_domain_bytes) = domain::decode(bytes, offset);
+        offset += n_domain_bytes;
 
         let record_type =
             RecordType::from_byte(bytes[offset + 1]).expect("bytes must decode to record type");
@@ -132,26 +45,52 @@ impl RawRecord {
         let ttl_bytes = bytes[offset..offset + 4]
             .as_array::<4>()
             .expect("must find ttl bytes");
-        let ttl = u32::from_be_bytes(*ttl_bytes);
+        let _ttl = u32::from_be_bytes(*ttl_bytes);
         offset += 4;
 
         let data_len = u16::from_be_bytes([bytes[offset], bytes[offset + 1]]);
         offset += 2;
 
+        // data offset might be needed to domain names in NS records
+        let data_offset = offset;
         let data = bytes[offset..(offset + data_len as usize)].to_vec();
-        offset += 4;
+        offset += data_len as usize;
 
-        let record = Self {
-            domain,
-            record_type,
-            record_class,
-            ttl,
-            data_len,
-            data,
+        let record = match (record_type, record_class) {
+            (RecordType::A, RecordClass::IN) => {
+                if data_len != 4 {
+                    return Err(anyhow!("got A record with data length {}", data_len));
+                }
+                Self::A(ARecord {
+                    domain,
+                    address: Ipv4Addr::new(data[0], data[1], data[2], data[3]),
+                    // ttl,
+                })
+            }
+
+            (RecordType::NS, RecordClass::IN) => {
+                let (ns_domain, _) = domain::decode(bytes, data_offset);
+                Self::Ns(NsRecord {
+                    domain,
+                    ns_domain,
+                    // ttl,
+                })
+            }
         };
+        Ok((record, offset))
+    }
+}
 
-        // we subtract the initial record offset to return the number of record bytes parsed
-        (record, offset - record_offset)
+impl Display for Record {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Record::A(ARecord {
+                domain, address, ..
+            }) => write!(f, "{domain}\tA\t{address}",),
+            Record::Ns(NsRecord {
+                domain, ns_domain, ..
+            }) => write!(f, "{domain}\tNS\t{ns_domain}",),
+        }
     }
 }
 
@@ -222,3 +161,81 @@ impl RecordClass {
         code.to_be_bytes()
     }
 }
+
+// A DNS resource record
+//
+// Reference:
+//
+// [4.1.3. Resource record format](https://datatracker.ietf.org/doc/html/rfc1035#section-4.1.3)
+//
+// #[derive(Debug)]
+// struct RawRecord {
+//     // Domain name (RFC: NAME)
+//     domain: String,
+//
+//     // Record type (RFC: TYPE)
+//     record_type: RecordType,
+//
+//     // Record class (RFC: CLASS)
+//     record_class: RecordClass,
+//
+//     // TTL (RFC: TTL)
+//     ttl: u32,
+//
+//     // Length of record data (RFC: RDLENGTH)
+//     data_len: u16,
+//
+//     // Record data (RFC: RDATA)
+//     data: Vec<u8>,
+// }
+
+// impl RawRecord {
+//     /// Parses a resource record from the given bytes, which begins at the given offset, and returns
+//     /// the parsed record and the number of bytes read.
+//     ///
+//     /// The need for passing in the full message bytes + offset is that the domain name might use
+//     /// the compression format that includes pointers to earlier parts of the message.
+//     ///
+//     /// Reference:
+//     ///
+//     /// [4.1.4. Message compression](https://datatracker.ietf.org/doc/html/rfc1035#section-4.1.4)
+//     fn from_bytes(bytes: &[u8], record_offset: usize) -> (Self, usize) {
+//         let mut offset = record_offset;
+//
+//         let (domain, n_domain_bytes) = domain::decode(bytes, offset);
+//         offset += n_domain_bytes;
+//
+//         let record_type =
+//             RecordType::from_byte(bytes[offset + 1]).expect("bytes must decode to record type");
+//         offset += 2;
+//
+//         let record_class = RecordClass::from_byte(bytes[offset + 1]).unwrap_or_else(|| {
+//             panic!("bytes must decode to record class {:x?}", bytes[offset + 1])
+//         });
+//         offset += 2;
+//
+//         let ttl_bytes = bytes[offset..offset + 4]
+//             .as_array::<4>()
+//             .expect("must find ttl bytes");
+//         let ttl = u32::from_be_bytes(*ttl_bytes);
+//         offset += 4;
+//
+//         let data_len = u16::from_be_bytes([bytes[offset], bytes[offset + 1]]);
+//         offset += 2;
+//
+//         let data = bytes[offset..(offset + data_len as usize)].to_vec();
+//         offset += data_len as usize;
+//
+//         let record = Self {
+//             domain,
+//             record_type,
+//             record_class,
+//             ttl,
+//             data_len,
+//             data,
+//         };
+//
+//         // we subtract the initial record offset to return the number of record bytes parsed
+//         (record, offset - record_offset)
+//     }
+// }

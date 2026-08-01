@@ -27,22 +27,36 @@ pub fn encode(domain: &str) -> Vec<u8> {
 
 /// Decodes a domain from the DNS question bytes, returning the decoded domain `String` and the
 /// number of bytes read.
-pub fn decode(bytes: &[u8]) -> (String, usize) {
-    let mut domain = String::new();
-    let mut cursor = 0;
-    while bytes[cursor] != 0 {
-        let label_len = bytes[cursor];
-        let label_bytes = bytes[(cursor + 1)..(cursor + label_len as usize + 1)].to_vec();
-        let label = String::from_utf8(label_bytes).expect("encoded domain must be utf-8");
-        if domain.is_empty() {
-            domain.push_str(&label);
-        } else {
-            domain.push('.');
-            domain.push_str(&label);
+pub fn decode(bytes: &[u8], start_offset: usize) -> (String, usize) {
+    let mut labels = Vec::new();
+
+    const MASK_PTR_FLAG: u8 = 0b11000000;
+    const MASK_PTR_VAL: u8 = 0b00111111;
+
+    let mut offset = start_offset;
+    while bytes[offset] != 0 {
+        let is_ptr = (bytes[offset] & MASK_PTR_FLAG) == MASK_PTR_FLAG;
+        if is_ptr {
+            let location_bytes = [bytes[offset] & MASK_PTR_VAL, bytes[offset + 1]];
+            offset = u16::from_be_bytes(location_bytes) as usize
         }
-        cursor += 1 + label_len as usize;
+
+        let label_len = bytes[offset];
+        let label_bytes = bytes[(offset + 1)..(offset + label_len as usize + 1)].to_vec();
+        let label = String::from_utf8(label_bytes).expect("encoded domain must be utf-8");
+        labels.push(label);
+        offset += 1 + label_len as usize;
     }
-    (domain, cursor + 1)
+
+    let domain = labels.join(".");
+    let domain_starts_with_ptr = (bytes[start_offset] & MASK_PTR_FLAG) == MASK_PTR_FLAG;
+    let offset_diff = if domain_starts_with_ptr {
+        2
+    } else {
+        1 + labels.len() + labels.iter().map(|l| l.len()).sum::<usize>()
+    };
+
+    (domain, offset_diff)
 }
 
 #[cfg(test)]
@@ -66,7 +80,7 @@ mod test {
             0x6d, 0x00,
         ];
         let expect = String::from("dns.google.com");
-        let (decoded, n_bytes) = decode(&encoded);
+        let (decoded, n_bytes) = decode(&encoded, 0);
         assert_eq!(decoded, expect);
         assert_eq!(n_bytes, encoded.len());
     }

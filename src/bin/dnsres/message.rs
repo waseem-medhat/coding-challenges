@@ -72,8 +72,16 @@ impl Response {
         &self.message.question
     }
 
-    pub fn resource_records(&self) -> &[Record] {
+    pub fn answer_records(&self) -> &[Record] {
         &self.message.answer_records
+    }
+
+    pub fn authority_records(&self) -> &[Record] {
+        &self.message.authority_records
+    }
+
+    pub fn additional_records(&self) -> &[Record] {
+        &self.message.additional_records
     }
 }
 

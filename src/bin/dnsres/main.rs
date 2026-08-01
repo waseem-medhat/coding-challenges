@@ -79,8 +79,16 @@ fn main() -> anyhow::Result<()> {
         response.question().query_type
     );
 
-    println!("\nRecords:");
-    for record in response.resource_records() {
+    println!("\nAnswer records:");
+    for record in response.answer_records() {
+        println!("{record}");
+    }
+    println!("\nAuthority records:");
+    for record in response.authority_records() {
+        println!("{record}");
+    }
+    println!("\nAdditional records:");
+    for record in response.additional_records() {
         println!("{record}");
     }
 
