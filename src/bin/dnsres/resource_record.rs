@@ -59,7 +59,7 @@ impl Record {
         let record = match (record_type, record_class) {
             (RecordType::A, RecordClass::IN) => {
                 if data_len != 4 {
-                    return Err(anyhow!("got A record with data length {}", data_len));
+                    return Err(anyhow!("got A record with data length {data_len}"));
                 }
                 Self::A(ARecord {
                     domain,
@@ -86,10 +86,10 @@ impl Display for Record {
         match self {
             Record::A(ARecord {
                 domain, address, ..
-            }) => write!(f, "{domain}\tA\t{address}",),
+            }) => write!(f, "{domain}\tA\t{address}"),
             Record::Ns(NsRecord {
                 domain, ns_domain, ..
-            }) => write!(f, "{domain}\tNS\t{ns_domain}",),
+            }) => write!(f, "{domain}\tNS\t{ns_domain}"),
         }
     }
 }

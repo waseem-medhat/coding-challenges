@@ -15,7 +15,7 @@ impl Config {
         for arg in args {
             let (key, val) = arg
                 .split_once('=')
-                .ok_or(anyhow!("invalid arg format: {}", arg))?;
+                .ok_or(anyhow!("invalid arg format: {arg}"))?;
 
             match key {
                 "-host" => hosts = Some(parse_hosts(val)),
@@ -37,5 +37,5 @@ fn build_config(hosts_arg: Option<Vec<String>>, port_arg: Option<u16>) -> anyhow
 }
 
 fn parse_hosts(host_str: &str) -> Vec<String> {
-    host_str.split(",").map(|s| s.to_string()).collect()
+    host_str.split(',').map(str::to_string).collect()
 }

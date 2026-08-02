@@ -3,7 +3,15 @@ use std::slice;
 use crate::Args;
 use coding_challenges::helpers::{read_file_content, read_stdin_content};
 
-pub fn run(args: Args) -> anyhow::Result<()> {
+enum CountOpt {
+    Lines,
+    Words,
+    Bytes,
+    Chars,
+    All,
+}
+
+pub fn run(args: &Args) -> anyhow::Result<()> {
     let is_reading_stdin = args.filename.is_empty();
 
     let content = if is_reading_stdin {
@@ -12,37 +20,41 @@ pub fn run(args: Args) -> anyhow::Result<()> {
         read_file_content(slice::from_ref(&args.filename))?
     };
 
-    let count = count(
-        &content,
-        args.count_lines,
-        args.count_words,
-        args.count_bytes,
-        args.count_chars,
-    );
-    if is_reading_stdin {
-        println!("{}", count);
+    let count_opt = if args.count_lines {
+        CountOpt::Lines
+    } else if args.count_words {
+        CountOpt::Words
+    } else if args.count_chars {
+        CountOpt::Chars
+    } else if args.count_bytes {
+        CountOpt::Bytes
     } else {
-        println!("{} {}", count, &args.filename);
+        CountOpt::All
+    };
+
+    let count = count(&content, &count_opt);
+    if is_reading_stdin {
+        println!("{count}");
+    } else {
+        println!("{} {}", count, args.filename);
     }
 
     Ok(())
 }
 
-fn count(content: &str, lines: bool, words: bool, bytes: bool, chars: bool) -> String {
-    if lines {
-        count_lines(content).to_string()
-    } else if words {
-        count_words(content).to_string()
-    } else if chars {
-        count_chars(content).to_string()
-    } else if bytes {
-        count_bytes(content).to_string()
-    } else {
-        let bytes = count_bytes(content).to_string();
-        let words = count_words(content).to_string();
-        let lines = count_lines(content).to_string();
+fn count(content: &str, opt: &CountOpt) -> String {
+    match opt {
+        CountOpt::Lines => count_lines(content).to_string(),
+        CountOpt::Words => count_words(content).to_string(),
+        CountOpt::Chars => count_chars(content).to_string(),
+        CountOpt::Bytes => count_bytes(content).to_string(),
+        CountOpt::All => {
+            let bytes = count_bytes(content).to_string();
+            let words = count_words(content).to_string();
+            let lines = count_lines(content).to_string();
 
-        format!("{:>2} {:>2} {:>2}", lines, words, bytes)
+            format!("{lines:>2} {words:>2} {bytes:>2}")
+        }
     }
 }
 

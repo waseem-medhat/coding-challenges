@@ -32,7 +32,7 @@ async fn main() -> anyhow::Result<()> {
     let config = Config::from_args()?;
     run(config).await?;
     let elapsed = started_at.elapsed();
-    println!("\nRan for {:?}", elapsed);
+    println!("\nRan for {elapsed:?}");
     Ok(())
 }
 
@@ -95,9 +95,9 @@ async fn run(config: Config) -> anyhow::Result<()> {
             }
             ScanOutcome::Open => println!("Port {} is open", report.port),
             ScanOutcome::Closed if report_closed_ports => {
-                println!("Port {} is closed", report.port)
+                println!("Port {} is closed", report.port);
             }
-            ScanOutcome::Closed => continue,
+            ScanOutcome::Closed => {}
             ScanOutcome::TimedOut => println!("Port {} timed out", report.port),
             ScanOutcome::Unexpected(e) => println!("Unexpected err: {e}"),
         }

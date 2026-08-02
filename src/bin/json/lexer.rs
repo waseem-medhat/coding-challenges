@@ -53,7 +53,7 @@ pub fn lex(input: &str) -> Result<Vec<Token>, String> {
                     tokens.push(parse_number_token(&current_number)?);
                     current_number.clear();
                 }
-                tokens.push(Token::ObjClose)
+                tokens.push(Token::ObjClose);
             }
 
             '[' => tokens.push(Token::ArrOpen),
@@ -63,7 +63,7 @@ pub fn lex(input: &str) -> Result<Vec<Token>, String> {
                     tokens.push(parse_number_token(&current_number)?);
                     current_number.clear();
                 }
-                tokens.push(Token::ArrClose)
+                tokens.push(Token::ArrClose);
             }
 
             ':' => tokens.push(Token::Colon),
@@ -111,7 +111,6 @@ pub fn lex(input: &str) -> Result<Vec<Token>, String> {
                     tokens.push(parse_number_token(&current_number)?);
                     current_number.clear();
                 }
-                continue;
             }
 
             _ => return Err(String::from("invalid char")),

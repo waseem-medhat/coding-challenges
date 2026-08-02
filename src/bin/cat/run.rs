@@ -5,7 +5,7 @@ use coding_challenges::helpers::{read_file_content, read_stdin_content};
 
 use crate::Args;
 
-pub fn run(args: Args) -> anyhow::Result<()> {
+pub fn run(args: &Args) -> anyhow::Result<()> {
     let content = match args.filenames.first() {
         None => read_stdin_content()?,
         Some(arg) if arg == &String::from('-') => read_stdin_content()?,
@@ -16,28 +16,27 @@ pub fn run(args: Args) -> anyhow::Result<()> {
     if args.print_nums_nonblank {
         return content
             .lines()
-            .try_fold(1, |line_count, line| match line.is_empty() {
-                false => writeln!(stdout, "{:>6}\t{line}", line_count)
-                    .map(|_| line_count + 1)
-                    .with_context(|| "couldn't print!"),
-                true => writeln!(stdout, "     {line}")
-                    .map(|_| line_count)
-                    .with_context(|| "couldn't print!"),
+            .try_fold(1, |line_count, line| {
+                if line.is_empty() {
+                    writeln!(stdout, "     {line}")
+                        .map(|()| line_count)
+                        .with_context(|| "couldn't print!")
+                } else {
+                    writeln!(stdout, "{line_count:>6}\t{line}")
+                        .map(|()| line_count + 1)
+                        .with_context(|| "couldn't print!")
+                }
             })
             .map(|_| ());
     }
 
     if args.print_nums {
-        return content
-            .lines()
-            .enumerate()
-            .try_for_each(|(i, line)| {
-                writeln!(stdout, "{:>6}\t{}", i + 1, line).with_context(|| "couldn't print!")
-            })
-            .map(|_| ());
+        return content.lines().enumerate().try_for_each(|(i, line)| {
+            writeln!(stdout, "{:>6}\t{}", i + 1, line).with_context(|| "couldn't print!")
+        });
     }
 
-    print!("{}", content);
+    print!("{content}");
     Ok(())
 }
 

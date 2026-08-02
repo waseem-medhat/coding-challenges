@@ -31,7 +31,7 @@ pub fn with_port(host: &str, port: u16) -> ScanOutcome {
 }
 
 fn resolve(host: &str, port: u16) -> anyhow::Result<SocketAddr> {
-    format!("{}:{}", host, port)
+    format!("{host}:{port}")
         .to_socket_addrs()
         .with_context(|| format!("couldn't resolve {host} to socket addr"))?
         .next()

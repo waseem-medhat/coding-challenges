@@ -5,6 +5,7 @@
 /// Reference:
 ///
 /// [4.1.1. Header section format](https://datatracker.ietf.org/doc/html/rfc1035#section-4.1.1)
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, PartialEq)]
 pub struct Header {
     /// Identifier (RFC: ID)
@@ -51,15 +52,15 @@ impl Header {
     /// Parses the DNS header from the given 12-byte array
     pub fn from_bytes(header_bytes: &[u8; 12]) -> Self {
         // masks for the 1st byte of flags
-        const MASK_QR: u8 = 0b10000000;
-        const MASK_OPCODE: u8 = 0b01111000;
-        const MASK_AA: u8 = 0b00000100;
-        const MASK_TC: u8 = 0b00000010;
-        const MASK_RD: u8 = 0b00000001;
+        const MASK_QR: u8 = 0b1000_0000;
+        const MASK_OPCODE: u8 = 0b0111_1000;
+        const MASK_AA: u8 = 0b0000_0100;
+        const MASK_TC: u8 = 0b0000_0010;
+        const MASK_RD: u8 = 0b0000_0001;
 
         // masks for the 2nd byte of flags
-        const MASK_RA: u8 = 0b10000000;
-        const MASK_RCODE: u8 = 0b00001111;
+        const MASK_RA: u8 = 0b1000_0000;
+        const MASK_RCODE: u8 = 0b0000_1111;
 
         Self {
             id: u16::from_be_bytes([header_bytes[0], header_bytes[1]]),
@@ -137,7 +138,7 @@ mod test {
         let expect = [
             0x00, 0x16, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         ];
-        assert_eq!(header.to_bytes(), expect)
+        assert_eq!(header.to_bytes(), expect);
     }
 
     #[test]
@@ -159,6 +160,6 @@ mod test {
             ns_count: 0,
             ar_count: 0,
         };
-        assert_eq!(Header::from_bytes(&header_bytes), expect)
+        assert_eq!(Header::from_bytes(&header_bytes), expect);
     }
 }

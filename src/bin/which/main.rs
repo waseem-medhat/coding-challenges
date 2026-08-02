@@ -22,10 +22,10 @@ struct Args {
     silent: bool,
 }
 
-fn main() -> anyhow::Result<()> {
+fn main() {
     let args = Args::parse();
     let path_var = env::var("PATH").expect("no PATH variable");
-    let cmd_results = walk_paths(path_var, &args.cmds);
+    let cmd_results = walk_paths(&path_var, &args.cmds);
 
     if !args.silent {
         args.cmds.iter().for_each(|cmd| match cmd_results.get(cmd) {
@@ -37,13 +37,11 @@ fn main() -> anyhow::Result<()> {
     if cmd_results.len() != args.cmds.len() {
         process::exit(1)
     }
-
-    Ok(())
 }
 
-fn walk_paths(path_var: String, cmds: &[String]) -> HashMap<String, PathBuf> {
+fn walk_paths(path_var: &str, cmds: &[String]) -> HashMap<String, PathBuf> {
     let mut cmd_results: HashMap<String, PathBuf> = HashMap::new();
-    let mut paths = path_var.split(":");
+    let mut paths = path_var.split(':');
 
     loop {
         let path_opt = paths.next();

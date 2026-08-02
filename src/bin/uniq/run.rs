@@ -8,9 +8,8 @@ pub fn run(args: Args) -> anyhow::Result<()> {
     };
 
     let mut lines = content.lines();
-    let mut current_line = match lines.next() {
-        None => return Ok(()),
-        Some(first_line) => first_line,
+    let Some(mut current_line) = lines.next() else {
+        return Ok(());
     };
     let mut current_line_count = 1;
 
@@ -33,7 +32,7 @@ fn print_line(line: &str, count: i32, print_count: bool, print_repeated: bool) {
         return;
     }
     if print_count {
-        print!("{:>7} ", count);
+        print!("{count:>7} ");
     }
     println!("{line}");
 }

@@ -11,6 +11,7 @@ mod run;
 use clap::Parser;
 use run::run;
 
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Parser)]
 struct Args {
     filename: String,
@@ -34,7 +35,7 @@ struct Args {
 
 fn main() -> anyhow::Result<()> {
     let args = Args::parse();
-    run(args)
+    run(&args)
 }
 
 #[cfg(test)]
@@ -62,7 +63,7 @@ mod tests {
         let text_path = env::temp_dir().join("default.txt");
         let mut file = io::BufWriter::new(File::create(&text_path)?);
         for _ in 0..2 {
-            writeln!(file, "lorém ipsum")?
+            writeln!(file, "lorém ipsum")?;
         }
         file.flush()?;
 
@@ -83,7 +84,7 @@ mod tests {
         let text_path = env::temp_dir().join("lines.txt");
         let mut file = io::BufWriter::new(File::create(&text_path)?);
         for _ in 0..2 {
-            writeln!(file, "lorém ipsum")?
+            writeln!(file, "lorém ipsum")?;
         }
         file.flush()?;
 

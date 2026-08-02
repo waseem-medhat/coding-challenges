@@ -25,7 +25,7 @@ fn main() {
     let tokens = lexer::lex(&input).expect("tokenization error");
     printer::print(&tokens);
     if is_valid_json(&tokens) {
-        println!("valid!")
+        println!("valid!");
     } else {
         eprintln!("parsing error");
         process::exit(1)

@@ -31,7 +31,6 @@ fn validate_obj(token_slice: &[Token]) -> Result<&[Token], ()> {
                 match valid_kv_pair(current_kv_slice) {
                     Ok([Token::Comma, rest @ ..]) => {
                         current_kv_slice = rest;
-                        continue;
                     }
                     Ok([Token::ObjClose, rest @ ..]) => return Ok(rest),
                     _ => return Err(()),
@@ -63,7 +62,6 @@ fn valid_arr(token_slice: &[Token]) -> Result<&[Token], ()> {
                 match valid_val(current_val_slice) {
                     Ok([Token::Comma, rest @ ..]) => {
                         current_val_slice = rest;
-                        continue;
                     }
                     Ok([Token::ArrClose, rest @ ..]) => return Ok(rest),
                     _ => return Err(()),

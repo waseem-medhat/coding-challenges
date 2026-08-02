@@ -107,9 +107,9 @@ impl Message {
         let (question, n_question_bytes) = Question::from_bytes(&response_bytes[offset..]);
         offset += n_question_bytes;
 
-        let an_count = header.an_count as usize;
-        let mut answer_records = Vec::with_capacity(an_count);
-        for _ in 0..an_count {
+        let answer_count = header.an_count as usize;
+        let mut answer_records = Vec::with_capacity(answer_count);
+        for _ in 0..answer_count {
             if response_bytes.get(offset).copied().unwrap_or_default() == 0 {
                 break;
             }
@@ -118,9 +118,9 @@ impl Message {
             offset += n_record_bytes;
         }
 
-        let ns_count = header.ns_count as usize;
-        let mut authority_records = Vec::with_capacity(ns_count);
-        for _ in 0..ns_count {
+        let authority_count = header.ns_count as usize;
+        let mut authority_records = Vec::with_capacity(authority_count);
+        for _ in 0..authority_count {
             if response_bytes.get(offset).copied().unwrap_or_default() == 0 {
                 break;
             }
@@ -129,9 +129,9 @@ impl Message {
             offset += n_record_bytes;
         }
 
-        let ar_count = header.ar_count as usize;
-        let mut additional_records = Vec::with_capacity(ar_count);
-        for _ in 0..ar_count {
+        let additional_count = header.ar_count as usize;
+        let mut additional_records = Vec::with_capacity(additional_count);
+        for _ in 0..additional_count {
             if response_bytes.get(offset).copied().unwrap_or_default() == 0 {
                 break;
             }
@@ -171,6 +171,6 @@ mod test {
             0x00, 0x01, 0x00, 0x01,
         ];
         let query = Query::new("dns.google.com", RecordType::A).to_bytes();
-        assert_eq!(query[2..], expect[2..])
+        assert_eq!(query[2..], expect[2..]);
     }
 }

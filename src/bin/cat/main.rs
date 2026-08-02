@@ -13,16 +13,17 @@ mod run;
 use clap::Parser;
 use run::run;
 
-const LONG_ABOUT: &str = r#"A clone of the `cat` utility
+const LONG_ABOUT: &str = r"A clone of the `cat` utility
 
 The goal is to get close to feature parity while taking some liberties with the API or behavior, i.e., not meant to be an exact clone.
 
 References:
 - Coding Challenges: https://codingchallenges.fyi/challenges/challenge-cat
 - cat: https://github.com/apple-oss-distributions/text_cmds/blob/main/cat/cat.c
-"#;
+";
 
 /// A clone of the `cat` utility
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Parser, Debug)]
 #[command(about, long_about = LONG_ABOUT)]
 struct Args {
@@ -47,7 +48,7 @@ struct Args {
 
 fn main() -> anyhow::Result<()> {
     let args = Args::parse();
-    run(args)
+    run(&args)
 }
 
 #[cfg(test)]

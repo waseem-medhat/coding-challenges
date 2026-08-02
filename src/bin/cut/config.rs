@@ -38,7 +38,7 @@ fn parse(mut args: Skip<Args>) -> Config {
             None => break,
             Some(arg) if arg.starts_with("-f") => {
                 let fields_arg = &arg[2..];
-                field_nums = Some(parse_fields(fields_arg))
+                field_nums = Some(parse_fields(fields_arg));
             }
             Some(arg) if arg.starts_with("-d") => {
                 let delimiter_parsed = arg[2..].to_string();
@@ -56,10 +56,10 @@ fn parse(mut args: Skip<Args>) -> Config {
 }
 
 fn parse_fields(fields_str: &str) -> Vec<i32> {
-    let nums: Vec<&str> = if fields_str.contains(",") {
-        fields_str.split(",").collect()
-    } else if fields_str.contains(" ") {
-        fields_str.split(" ").collect()
+    let nums: Vec<&str> = if fields_str.contains(',') {
+        fields_str.split(',').collect()
+    } else if fields_str.contains(' ') {
+        fields_str.split(' ').collect()
     } else {
         vec![fields_str]
     };
@@ -76,8 +76,6 @@ fn read_file_or_stdin(arg: &String) -> String {
         return input;
     }
 
-    match fs::metadata(arg) {
-        Ok(_) => fs::read_to_string(arg).unwrap(),
-        Err(_) => panic!("file doesn't exist {arg}"),
-    }
+    let _meta = fs::metadata(arg).expect("file doesn't exist");
+    fs::read_to_string(arg).expect("couldn't read file")
 }

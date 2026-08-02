@@ -59,7 +59,7 @@ fn main() -> anyhow::Result<()> {
     let response = Response::from_bytes(&resp_buf)?;
     let res_header = response.header();
     if res_header.is_truncated {
-        eprintln!("WARNING: returned message was truncated")
+        eprintln!("WARNING: returned message was truncated");
     }
     println!("Response received from {addr}, size: {resp_bytes} bytes");
 
