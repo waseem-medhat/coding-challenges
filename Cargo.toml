@@ -11,6 +11,7 @@ clap = { version = "4.6.1", features = ["derive"] }
 ctrlc = "3.5.2"
 predicates = "3.1.4"
 rand = "0.10.2"
+socket2 = { version = "0.6.5", features = ["all"] }
 tokio = { version = "1.53.0", features = ["sync", "macros", "rt-multi-thread"] }
 
 [lints.rust]
