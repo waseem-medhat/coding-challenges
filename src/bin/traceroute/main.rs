@@ -7,7 +7,7 @@
 //!
 use std::{
     mem::MaybeUninit,
-    net::{SocketAddr, ToSocketAddrs, UdpSocket},
+    net::{SocketAddr, ToSocketAddrs},
 };
 
 use anyhow::{Context, anyhow};
@@ -19,7 +19,7 @@ struct Args {
     host: String,
 
     #[arg(short, long, default_value_t = 64)]
-    max_hops: u16,
+    max_hops: u32,
 }
 
 const DEFAULT_PACKET: &str = "codingchallenges.fyi trace route";
@@ -27,7 +27,7 @@ const PORT: u16 = 33434;
 
 fn main() -> anyhow::Result<()> {
     let args = Args::parse();
-    let addr = (args.host.as_str(), 0)
+    let target_addr = (args.host.as_str(), 0)
         .to_socket_addrs()?
         .next()
         .ok_or(anyhow!("couldn't resolve given hostname"))?;
@@ -35,7 +35,7 @@ fn main() -> anyhow::Result<()> {
     println!(
         "traceroute to {}.google.com ({}), {} hops max, 32 byte packets",
         args.host,
-        addr.ip(),
+        target_addr.ip(),
         args.max_hops,
     );
 
@@ -45,29 +45,51 @@ fn main() -> anyhow::Result<()> {
     udp_socket
         .bind(&addr.into())
         .context("couldn't bind udp socket")?;
-    udp_socket.set_ttl_v4(1).context("couldn't set ttl")?;
 
     let icmp_socket = Socket::new(Domain::IPV4, Type::RAW, Some(Protocol::ICMPV4))
         .context("couldn't bind icmp socket")?;
 
     let host_addr = create_socket_addr(&format!("{}:{PORT}", args.host))
         .context("couldn't create host addr")?;
-    udp_socket
-        .send_to(DEFAULT_PACKET.as_bytes(), &host_addr.into())
-        .context("couldn't send udp packet")?;
 
     let mut response_buf = [MaybeUninit::<u8>::uninit(); 1024];
-    let (len, _addr) = icmp_socket
-        .recv_from(&mut response_buf)
-        .context("couldn't receive icmp msg")?;
 
-    // The OS initialized the first `len` bytes.
-    let response: &[u8] =
-        unsafe { std::slice::from_raw_parts(response_buf.as_ptr().cast::<u8>(), len) };
+    for ttl in 1..=args.max_hops {
+        udp_socket.set_ttl_v4(ttl).context("couldn't set ttl")?;
 
-    println!("got {len} bytes, hard-skipping 20");
-    if response[20] == 11 && response[21] == 0 {
-        println!("got ttl");
+        udp_socket
+            .send_to(DEFAULT_PACKET.as_bytes(), &host_addr.into())
+            .context("couldn't send udp packet")?;
+
+        let (len, addr) = icmp_socket
+            .recv_from(&mut response_buf)
+            .context("couldn't receive icmp msg")?;
+        let recv_addr = addr
+            .as_socket()
+            .ok_or(anyhow!("couldn't convert received addr to socket addr"))?;
+        let recv_hostname = dns_lookup::lookup_addr(&recv_addr.ip())
+            .context("couldn't get hostname")
+            .unwrap_or(recv_addr.ip().to_string());
+
+        // The OS initialized the first `len` bytes.
+        let response: &[u8] =
+            unsafe { std::slice::from_raw_parts(response_buf.as_ptr().cast::<u8>(), len) };
+
+        let found_destination = recv_addr.ip() == target_addr.ip();
+        // TODO: more robust?
+        let got_ttl = response[20] == 11 && response[21] == 0;
+
+        if !got_ttl && !found_destination {
+            eprintln!(
+                "[WARN] unexpected non-time exceeded message, type: {}, code: {}",
+                response[20], response[21]
+            );
+        }
+        println!("{ttl:>2} {recv_hostname} ({})", recv_addr.ip());
+
+        if found_destination {
+            break;
+        }
     }
 
     Ok(())
