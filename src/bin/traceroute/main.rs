@@ -8,6 +8,8 @@
 use std::{
     mem::MaybeUninit,
     net::{SocketAddr, ToSocketAddrs},
+    ops::Sub,
+    time::{self, Duration},
 };
 
 use anyhow::{Context, anyhow};
@@ -41,13 +43,10 @@ fn main() -> anyhow::Result<()> {
 
     let udp_socket = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))
         .context("couldn't create udp socket")?;
-    let addr = create_socket_addr("0.0.0.0:0").context("couldn't create udp addr")?;
-    udp_socket
-        .bind(&addr.into())
-        .context("couldn't bind udp socket")?;
 
     let icmp_socket = Socket::new(Domain::IPV4, Type::RAW, Some(Protocol::ICMPV4))
         .context("couldn't bind icmp socket")?;
+    icmp_socket.set_read_timeout(Some(Duration::from_secs(5)))?;
 
     let host_addr = create_socket_addr(&format!("{}:{PORT}", args.host))
         .context("couldn't create host addr")?;
@@ -57,19 +56,27 @@ fn main() -> anyhow::Result<()> {
     for ttl in 1..=args.max_hops {
         udp_socket.set_ttl_v4(ttl).context("couldn't set ttl")?;
 
+        let start_time = time::Instant::now();
         udp_socket
             .send_to(DEFAULT_PACKET.as_bytes(), &host_addr.into())
             .context("couldn't send udp packet")?;
 
-        let (len, addr) = icmp_socket
-            .recv_from(&mut response_buf)
-            .context("couldn't receive icmp msg")?;
+        let Ok((len, addr)) = icmp_socket.recv_from(&mut response_buf) else {
+            println!("{ttl:>2} * * *");
+            continue;
+        };
+
         let recv_addr = addr
             .as_socket()
             .ok_or(anyhow!("couldn't convert received addr to socket addr"))?;
         let recv_hostname = dns_lookup::lookup_addr(&recv_addr.ip())
             .context("couldn't get hostname")
             .unwrap_or(recv_addr.ip().to_string());
+
+        let end_time = time::Instant::now();
+
+        #[allow(clippy::cast_precision_loss)]
+        let duration = end_time.sub(start_time);
 
         // The OS initialized the first `len` bytes.
         let response: &[u8] =
@@ -85,7 +92,10 @@ fn main() -> anyhow::Result<()> {
                 response[20], response[21]
             );
         }
-        println!("{ttl:>2} {recv_hostname} ({})", recv_addr.ip());
+        println!(
+            "{ttl:>2} {recv_hostname} ({}) {duration:.3?}",
+            recv_addr.ip()
+        );
 
         if found_destination {
             break;
