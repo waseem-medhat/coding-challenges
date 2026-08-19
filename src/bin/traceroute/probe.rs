@@ -4,7 +4,7 @@ use std::{
     time::{self, Duration},
 };
 
-use anyhow::{Context, anyhow};
+use anyhow::{Context, anyhow, bail};
 use socket2::{Domain, Protocol, Socket, Type};
 
 const DEFAULT_PACKET: &str = "codingchallenges.fyi trace route";
@@ -79,11 +79,11 @@ impl Probe {
         } else if got_ttl {
             Ok(ProbeOutcome::Ttl(recv_hostname, recv_addr.ip(), elapsed))
         } else {
-            Err(anyhow!(
+            bail!(
                 "unexpected non-time exceeded message, type: {}, code: {}",
                 response[20],
                 response[21]
-            ))
+            )
         }
     }
 }

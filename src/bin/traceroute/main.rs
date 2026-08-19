@@ -3,13 +3,14 @@
 //! - Challenge: <https://codingchallenges.fyi/challenges/challenge-traceroute>
 //! - Status: **in progress**
 //! - TODO
-//!   - Complete challenge
+//!   - Feature parity with original tool:
+//!     <https://github.com/apple-oss-distributions/network_cmds/blob/main/traceroute.tproj/traceroute.c>
 //!
 mod probe;
 
-use std::net::ToSocketAddrs;
+use std::net::{SocketAddr, ToSocketAddrs};
 
-use anyhow::{Context, anyhow};
+use anyhow::{Context, bail};
 use clap::Parser;
 
 use crate::probe::{Probe, ProbeOutcome};
@@ -26,10 +27,22 @@ const PORT: u16 = 33434;
 
 fn main() -> anyhow::Result<()> {
     let args = Args::parse();
-    let target_addr = (args.host.as_str(), PORT)
-        .to_socket_addrs()?
-        .next()
-        .ok_or(anyhow!("couldn't resolve given hostname"))?;
+    let target_addrs: Vec<SocketAddr> = (args.host.as_str(), PORT)
+        .to_socket_addrs()
+        .context("couldn't resolve given hostname")?
+        .collect();
+
+    let target_addr = match target_addrs.len() {
+        1 => target_addrs[0],
+        0 => {
+            bail!("given hostname resolved to zero addresses");
+        }
+        _ => {
+            let addr = target_addrs[0];
+            println!("{} has multiple addresses; using {}", args.host, addr.ip());
+            addr
+        }
+    };
 
     println!(
         "traceroute to {} ({}), {} hops max, 32 byte packets",
