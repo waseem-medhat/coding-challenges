@@ -59,7 +59,7 @@ pub struct Response {
 }
 
 impl Response {
-    pub fn from_bytes(response_bytes: &[u8; 512]) -> anyhow::Result<Self> {
+    pub fn from_bytes(response_bytes: &[u8]) -> anyhow::Result<Self> {
         let message = Message::from_bytes(response_bytes)?;
         Ok(Self { message })
     }
@@ -97,7 +97,7 @@ struct Message {
 
 impl Message {
     /// Parses the DNS header from the given 512-byte array
-    fn from_bytes(response_bytes: &[u8; 512]) -> anyhow::Result<Self> {
+    fn from_bytes(response_bytes: &[u8]) -> anyhow::Result<Self> {
         let header_bytes = &response_bytes[..12]
             .as_array()
             .expect("there must be 12 bytes for the header");
