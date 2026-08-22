@@ -11,10 +11,7 @@ pub struct Query {
 impl Query {
     pub fn new(domain: &str, query_type: RecordType) -> Self {
         let id: u16 = rand::random();
-        let recursion_desired = match query_type {
-            RecordType::A => true,
-            RecordType::NS => false,
-        };
+        let recursion_desired = matches!(query_type, RecordType::A);
         let header = Header {
             id,
             is_response: false,
@@ -104,7 +101,7 @@ impl Message {
         let header = Header::from_bytes(header_bytes);
         let mut offset = 12;
 
-        let (question, n_question_bytes) = Question::from_bytes(&response_bytes[offset..]);
+        let (question, n_question_bytes) = Question::from_bytes(&response_bytes[offset..])?;
         offset += n_question_bytes;
 
         let answer_count = header.an_count as usize;

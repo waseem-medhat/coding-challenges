@@ -15,12 +15,10 @@ pub struct Question {
 
 impl Question {
     /// Parses the DNS question from the given byte slice
-    pub fn from_bytes(bytes: &[u8]) -> (Self, usize) {
+    pub fn from_bytes(bytes: &[u8]) -> anyhow::Result<(Self, usize)> {
         let (domain, n_domain_bytes) = domain::decode(bytes, 0);
-        let query_type = RecordType::from_byte(bytes[n_domain_bytes + 1])
-            .expect("qtype must be decoded to a valid value");
-        let query_class = RecordClass::from_byte(bytes[n_domain_bytes + 3])
-            .expect("qclass must be decoded to a valid value");
+        let query_type = RecordType::from_byte(bytes[n_domain_bytes + 1])?;
+        let query_class = RecordClass::from_byte(bytes[n_domain_bytes + 3])?;
 
         let question = Self {
             domain,
@@ -28,7 +26,7 @@ impl Question {
             query_class,
         };
 
-        (question, n_domain_bytes + 4)
+        Ok((question, n_domain_bytes + 4))
     }
 
     /// Encodes the DNS question into a vector of bytes

@@ -41,7 +41,7 @@ fn main() -> anyhow::Result<()> {
     // TODO: handle this better
     let addr = match args.record_type {
         RecordType::A => ADDR_GOOGLE_DNS,
-        RecordType::NS => ADDR_ROOT_DNS,
+        _ => ADDR_ROOT_DNS,
     };
 
     let mut resolver = Resolver::new(addr.to_string(), args.tcp)?;
@@ -73,19 +73,27 @@ fn main() -> anyhow::Result<()> {
         response.question().query_type
     );
 
-    println!("\nAnswer records:");
-    for record in response.answer_records() {
-        println!("{record}");
+    if response.answer_records().is_empty() {
+        println!("\nAnswer records: <NONE>");
+    } else {
+        println!("\nAnswer records:");
+        for record in response.answer_records() {
+            println!("{record}");
+        }
     }
 
-    if !response.authority_records().is_empty() {
+    if response.authority_records().is_empty() {
+        println!("\nAuthority records: <NONE>");
+    } else {
         println!("\nAuthority records:");
         for record in response.authority_records() {
             println!("{record}");
         }
     }
 
-    if !response.additional_records().is_empty() {
+    if response.additional_records().is_empty() {
+        println!("\nAdditional records: <NONE>");
+    } else {
         println!("\nAdditional records:");
         for record in response.additional_records() {
             println!("{record}");
