@@ -13,9 +13,12 @@ use crate::{
 /// The main struct responsible for running the queries
 pub struct Resolver {
     target: String,
-    tcp_stream: Option<TcpStream>,
-    udp_socket: Option<UdpSocket>,
-    is_tcp_default: bool,
+    conn: ResolverConn,
+}
+
+enum ResolverConn {
+    Tcp(TcpStream),
+    Udp(UdpSocket),
 }
 
 impl Resolver {
@@ -24,67 +27,65 @@ impl Resolver {
             let stream = TcpStream::connect(&addr).context("couldn't connect tcp")?;
             let resolver = Self {
                 target: addr,
-                tcp_stream: Some(stream),
-                udp_socket: None,
-                is_tcp_default: true,
+                conn: ResolverConn::Tcp(stream),
             };
             return Ok(resolver);
         }
         let socket = UdpSocket::bind("0.0.0.0:0").context("couldn't bind udp socket")?;
         let resolver = Self {
             target: addr,
-            tcp_stream: None,
-            udp_socket: Some(socket),
-            is_tcp_default: false,
+            conn: ResolverConn::Udp(socket),
         };
         Ok(resolver)
     }
 
     pub fn resolve(
-        &self,
+        &mut self,
         domain: &str,
         record_type: RecordType,
     ) -> anyhow::Result<(Response, usize)> {
         let message = Query::new(domain, record_type).to_bytes();
-        let mut resp_buf = Vec::with_capacity(512);
-        let mut resp_bytes = 0;
 
-        if self.is_tcp_default {
-            let len_bytes = u16::try_from(message.len())
-                .context("message length didn't fit 2 bytes")?
-                .to_be_bytes();
+        let resp_bytes = match &mut self.conn {
+            ResolverConn::Tcp(stream) => send_tcp_message(&message, stream)?,
+            ResolverConn::Udp(socket) => send_udp_message(&message, socket, &self.target)?,
+        };
 
-            let mut frame = Vec::with_capacity(message.len() + 2);
-            frame.extend_from_slice(&len_bytes);
-            frame.extend_from_slice(&message);
-            self.tcp_stream
-                .as_ref()
-                .expect("tcp stream must be set")
-                .write_all(&frame)?;
-            let n_bytes = self
-                .tcp_stream
-                .as_ref()
-                .expect("tcp stream must be set")
-                .read_to_end(&mut resp_buf)?;
-            resp_buf.drain(..2);
-            resp_bytes += n_bytes - 2;
-        } else {
-            let mut buf = [0u8; 512];
-            self.udp_socket
-                .as_ref()
-                .expect("udp socket must be set")
-                .send_to(&message, &self.target)
-                .with_context(|| "couldn't send message")?;
-            let (n_bytes, _recv_addr) = self
-                .udp_socket
-                .as_ref()
-                .expect("udp socket must be set")
-                .recv_from(&mut buf)
-                .with_context(|| "couldn't receive udp response")?;
-            resp_buf.extend_from_slice(&buf);
-            resp_bytes += n_bytes - 2;
-        }
-
-        Response::from_bytes(resp_buf.as_slice()).map(|resp| (resp, resp_bytes))
+        Response::from_bytes(resp_bytes.as_slice()).map(|resp| (resp, resp_bytes.len()))
     }
+}
+
+/// Sends the message bytes over TCP and returns a result containing the response bytes
+fn send_udp_message(message: &[u8], socket: &UdpSocket, target: &str) -> anyhow::Result<Vec<u8>> {
+    socket
+        .send_to(message, target)
+        .with_context(|| "couldn't send message")?;
+
+    let mut resp_buf = [0u8; 512];
+    let (n_bytes, _) = socket
+        .recv_from(&mut resp_buf)
+        .with_context(|| "couldn't receive udp response")?;
+
+    Ok(resp_buf[0..n_bytes].to_vec())
+}
+
+/// Sends the message bytes over TCP and returns a result containing the response bytes
+fn send_tcp_message(message: &[u8], stream: &mut TcpStream) -> anyhow::Result<Vec<u8>> {
+    let len_bytes = u16::try_from(message.len())
+        .context("message length didn't fit 2 bytes")?
+        .to_be_bytes();
+
+    let mut frame = Vec::with_capacity(message.len() + 2);
+    frame.extend_from_slice(&len_bytes);
+    frame.extend_from_slice(message);
+    stream.write_all(&frame)?;
+
+    let mut resp_len_buf = [0u8, 0u8];
+    stream.read_exact(&mut resp_len_buf)?;
+    let resp_len = u16::from_be_bytes(resp_len_buf);
+
+    let mut resp_buf = vec![0u8; resp_len as usize];
+    stream.read_exact(&mut resp_buf)?;
+
+    Ok(resp_buf)
 }

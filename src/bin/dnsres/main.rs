@@ -44,12 +44,12 @@ fn main() -> anyhow::Result<()> {
         RecordType::NS => ADDR_ROOT_DNS,
     };
 
-    let resolver = Resolver::new(addr.to_string(), args.tcp)?;
+    let mut resolver = Resolver::new(addr.to_string(), args.tcp)?;
     let (response, resp_bytes) = resolver.resolve(&args.domain, args.record_type)?;
     if args.tcp {
-        println!("TCP response received, size: {} bytes", resp_bytes - 2);
+        println!("TCP response received from {addr}, size: {resp_bytes} bytes");
     } else {
-        println!("UDP response received, size: {resp_bytes} bytes");
+        println!("UDP response received from {addr}, size: {resp_bytes} bytes");
     }
 
     let res_header = response.header();
