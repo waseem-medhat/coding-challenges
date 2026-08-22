@@ -77,7 +77,7 @@ impl Record {
                 })
             }
         };
-        Ok((record, offset))
+        Ok((record, offset - record_offset))
     }
 }
 

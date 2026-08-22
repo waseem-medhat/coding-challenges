@@ -110,7 +110,7 @@ impl Message {
         let answer_count = header.an_count as usize;
         let mut answer_records = Vec::with_capacity(answer_count);
         for _ in 0..answer_count {
-            if response_bytes.get(offset).copied().unwrap_or_default() == 0 {
+            if response_bytes.get(offset).is_none() {
                 break;
             }
             let (record, n_record_bytes) = Record::from_bytes(response_bytes, offset)?;
@@ -121,7 +121,7 @@ impl Message {
         let authority_count = header.ns_count as usize;
         let mut authority_records = Vec::with_capacity(authority_count);
         for _ in 0..authority_count {
-            if response_bytes.get(offset).copied().unwrap_or_default() == 0 {
+            if response_bytes.get(offset).is_none() {
                 break;
             }
             let (record, n_record_bytes) = Record::from_bytes(response_bytes, offset)?;
@@ -132,7 +132,7 @@ impl Message {
         let additional_count = header.ar_count as usize;
         let mut additional_records = Vec::with_capacity(additional_count);
         for _ in 0..additional_count {
-            if response_bytes.get(offset).copied().unwrap_or_default() == 0 {
+            if response_bytes.get(offset).is_none() {
                 break;
             }
             let (record, n_record_bytes) = Record::from_bytes(response_bytes, offset)?;
