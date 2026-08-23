@@ -5,7 +5,7 @@
 //! - TODO
 //!   - Complete challenge
 //!   - Testing
-//!
+
 mod domain;
 mod header;
 mod message;

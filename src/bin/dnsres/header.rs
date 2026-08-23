@@ -1,10 +1,10 @@
 //! Representation of a DNS header
+//!
+//! Reference:
+//!
+//! [4.1.1. Header section format](https://datatracker.ietf.org/doc/html/rfc1035#section-4.1.1)
 
 /// A DNS message header
-///
-/// Reference:
-///
-/// [4.1.1. Header section format](https://datatracker.ietf.org/doc/html/rfc1035#section-4.1.1)
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, PartialEq)]
 pub struct Header {

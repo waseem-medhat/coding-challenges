@@ -1,3 +1,9 @@
+//! Representation of resource records, types, and classes
+//!
+//! Reference:
+//!
+//! [4.1.3. Resource record format](https://datatracker.ietf.org/doc/html/rfc1035#autoid-43)
+
 use std::{
     fmt::Display,
     net::{Ipv4Addr, Ipv6Addr},

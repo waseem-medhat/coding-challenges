@@ -1,11 +1,13 @@
+//! Representation of a DNS question
+//!
+//! Reference:
+//!
+//! [4.1.2. Question section format](https://datatracker.ietf.org/doc/html/rfc1035#section-4.1.2)
+
 use crate::domain;
 use crate::resource_record::{RecordClass, RecordType};
 
 /// A DNS message question
-///
-/// Reference:
-///
-/// [4.1.2. Question section format](https://datatracker.ietf.org/doc/html/rfc1035#section-4.1.2)
 #[derive(Debug)]
 pub struct Question {
     pub domain: String,

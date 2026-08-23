@@ -1,8 +1,17 @@
+//! Representation of DNS messages
+//!
+//! The main message struct that matches the RFC is kept private, while exporting wrappers that
+//! represent DNS queries and responses.
+//!
+//! Reference:
+//!
+//! [4.1. Messages Format](https://datatracker.ietf.org/doc/html/rfc1035#section-4.1)
+
 use crate::header::Header;
 use crate::question::Question;
 use crate::resource_record::{Record, RecordClass, RecordType};
 
-// A wrapper for the DNS message format that represents a query
+/// A wrapper for the DNS message format that represents a query
 #[derive(Debug)]
 pub struct Query {
     message: Message,
@@ -49,7 +58,7 @@ impl Query {
     }
 }
 
-// A wrapper for the DNS message format that represents a response
+/// A wrapper for the DNS message format that represents a response
 #[derive(Debug)]
 pub struct Response {
     message: Message,
@@ -82,7 +91,7 @@ impl Response {
     }
 }
 
-// A DNS message
+/// A DNS message
 #[derive(Debug)]
 struct Message {
     header: Header,
@@ -93,7 +102,7 @@ struct Message {
 }
 
 impl Message {
-    /// Parses the DNS header from the given 512-byte array
+    /// Parses the DNS header from the given bytes
     fn from_bytes(response_bytes: &[u8]) -> anyhow::Result<Self> {
         let header_bytes = &response_bytes[..12]
             .as_array()
