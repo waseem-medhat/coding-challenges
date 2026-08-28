@@ -58,10 +58,10 @@ impl Record {
         let (domain, n_domain_bytes) = domain::decode(bytes, offset);
         offset += n_domain_bytes;
 
-        let record_type = RecordType::from_byte(bytes[offset + 1])?;
+        let record_type = RecordType::try_from([bytes[offset], bytes[offset + 1]])?;
         offset += 2;
 
-        let record_class = RecordClass::from_byte(bytes[offset + 1])?;
+        let record_class = RecordClass::try_from([bytes[offset], bytes[offset + 1]])?;
         offset += 2;
 
         let ttl_bytes = bytes[offset..offset + 4]
@@ -79,7 +79,7 @@ impl Record {
         offset += data_len as usize;
 
         let record = match (record_type, record_class) {
-            (RecordType::A, RecordClass::IN) => {
+            (RecordType::A, RecordClass::In) => {
                 if data_len != 4 {
                     return Err(anyhow!("got A record with data length {data_len}"));
                 }
@@ -90,7 +90,7 @@ impl Record {
                 })
             }
 
-            (RecordType::Aaaa, RecordClass::IN) => {
+            (RecordType::Aaaa, RecordClass::In) => {
                 if data_len != 16 {
                     return Err(anyhow!("got AAAA record with data length {data_len}"));
                 }
@@ -102,14 +102,14 @@ impl Record {
                 })
             }
 
-            (RecordType::Soa, RecordClass::IN) => {
+            (RecordType::Soa, RecordClass::In) => {
                 let (mname, mname_bytes) = domain::decode(bytes, data_offset);
                 data_offset += mname_bytes;
                 let (rname, _rname_bytes) = domain::decode(bytes, data_offset);
                 Self::Soa(SoaRecord { mname, rname, ttl })
             }
 
-            (RecordType::Ns, RecordClass::IN) => {
+            (RecordType::Ns, RecordClass::In) => {
                 let (ns_domain, _) = domain::decode(bytes, data_offset);
                 Self::Ns(NsRecord {
                     domain,
@@ -183,31 +183,32 @@ impl Display for Record {
 /// [3.2.2. TYPE values](https://datatracker.ietf.org/doc/html/rfc1035#section-3.2.2)
 #[derive(Clone, Debug, ValueEnum)]
 pub enum RecordType {
-    A,
-    Ns,
-    Soa,
-    Aaaa,
+    A = 1,
+    Ns = 2,
+    Soa = 6,
+    Aaaa = 28,
 }
 
-impl RecordType {
-    pub fn from_byte(byte: u8) -> anyhow::Result<Self> {
-        match byte {
-            1 => Ok(Self::A),
-            2 => Ok(Self::Ns),
-            6 => Ok(Self::Soa),
-            28 => Ok(Self::Aaaa),
-            _ => Err(anyhow!("invalid or unsupported record type: {byte}")),
+impl TryFrom<[u8; 2]> for RecordType {
+    type Error = anyhow::Error;
+
+    fn try_from(value: [u8; 2]) -> anyhow::Result<Self> {
+        match value {
+            [0, 1] => Ok(Self::A),
+            [0, 2] => Ok(Self::Ns),
+            [0, 6] => Ok(Self::Soa),
+            [0, 28] => Ok(Self::Aaaa),
+            _ => Err(anyhow!(
+                "invalid or unsupported record type: {}",
+                u16::from_be_bytes(value)
+            )),
         }
     }
+}
 
-    pub fn to_bytes(&self) -> [u8; 2] {
-        let code: u16 = match self {
-            RecordType::A => 1,
-            RecordType::Ns => 2,
-            RecordType::Soa => 6,
-            RecordType::Aaaa => 28,
-        };
-        code.to_be_bytes()
+impl From<&RecordType> for [u8; 2] {
+    fn from(value: &RecordType) -> Self {
+        (value.clone() as u16).to_be_bytes()
     }
 }
 
@@ -230,22 +231,27 @@ impl Display for RecordType {
 /// Reference:
 ///
 /// [3.2.4. CLASS values](https://datatracker.ietf.org/doc/html/rfc1035#section-3.2.4)
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum RecordClass {
-    IN,
+    In = 1,
 }
 
-impl RecordClass {
-    pub fn from_byte(byte: u8) -> anyhow::Result<Self> {
-        match byte {
-            1 => Ok(Self::IN),
-            _ => Err(anyhow!("invalid or unsupported record class: {byte}")),
+impl TryFrom<[u8; 2]> for RecordClass {
+    type Error = anyhow::Error;
+
+    fn try_from(value: [u8; 2]) -> anyhow::Result<Self> {
+        match value {
+            [0, 1] => Ok(Self::In),
+            _ => Err(anyhow!(
+                "invalid or unsupported record class: {}",
+                u16::from_be_bytes(value)
+            )),
         }
     }
-    pub fn to_bytes(&self) -> [u8; 2] {
-        let code: u16 = match self {
-            RecordClass::IN => 1,
-        };
-        code.to_be_bytes()
+}
+
+impl From<&RecordClass> for [u8; 2] {
+    fn from(value: &RecordClass) -> Self {
+        (value.clone() as u16).to_be_bytes()
     }
 }
