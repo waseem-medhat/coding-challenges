@@ -3,11 +3,11 @@ use std::{
     net::{TcpStream, UdpSocket},
 };
 
-use anyhow::Context;
+use anyhow::{Context, anyhow};
 
 use crate::{
     message::{Query, Response},
-    resource_record::RecordType,
+    resource_record::{Record, RecordType},
 };
 
 /// The main struct responsible for running the queries
@@ -42,16 +42,77 @@ impl Resolver {
     pub fn resolve(
         &mut self,
         domain: &str,
-        record_type: RecordType,
+        record_type: &RecordType,
     ) -> anyhow::Result<(Response, usize)> {
-        let message = Query::new(domain, record_type).to_bytes();
+        let message = Query::new(domain, record_type.clone()).to_bytes();
 
         let resp_bytes = match &mut self.conn {
             ResolverConn::Tcp(stream) => send_tcp_message(&message, stream)?,
             ResolverConn::Udp(socket) => send_udp_message(&message, socket, &self.target)?,
         };
 
-        Response::from_bytes(resp_bytes.as_slice()).map(|resp| (resp, resp_bytes.len()))
+        let mut response =
+            Response::from_bytes(resp_bytes.as_slice()).context("couldn't parse response")?;
+        println!(
+            "response received from {}, size: {} bytes",
+            self.target,
+            resp_bytes.len(),
+        );
+
+        if matches!(record_type, RecordType::Ns) {
+            #[allow(clippy::reversed_empty_ranges)]
+            for i in 1..=2 {
+                let is_referral = response.answer_records().is_empty();
+
+                let authority_record = if is_referral {
+                    println!("hop {i} is a referral");
+                    response
+                        .authority_records()
+                        .first()
+                        .ok_or(anyhow!("no records to pick for next step"))?
+                } else {
+                    response
+                        .answer_records()
+                        .first()
+                        .ok_or(anyhow!("no records to pick for next step"))?
+                };
+
+                let authority_ns_domain = authority_record
+                    .ns_domain()
+                    .ok_or(anyhow!("expecting an NS domain in the authority record"))?;
+
+                let next_ip = response
+                    .additional_records()
+                    .iter()
+                    .find(|rec| rec.domain() == authority_ns_domain && matches!(rec, Record::A(_)))
+                    .ok_or(anyhow!("next authority record not found in additionals"))?
+                    .ip()
+                    .ok_or(anyhow!("next record didn't have an ip addr"))?;
+
+                println!("next target is {authority_ns_domain} ({next_ip})");
+
+                let mut next_stream =
+                    TcpStream::connect((next_ip, 53)).context("couldn't connect tcp")?;
+
+                let next_message = if is_referral {
+                    &message
+                } else {
+                    &Query::new(authority_record.domain(), RecordType::Ns).to_bytes()
+                };
+                let resp_bytes = send_tcp_message(next_message, &mut next_stream)?;
+
+                response = Response::from_bytes(resp_bytes.as_slice())
+                    .context("couldn't parse response")?;
+
+                println!(
+                    "response received from {}, size: {} bytes",
+                    next_ip,
+                    resp_bytes.len(),
+                );
+            }
+        }
+
+        Ok((response, resp_bytes.len()))
     }
 }
 

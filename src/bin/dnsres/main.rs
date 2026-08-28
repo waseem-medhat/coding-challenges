@@ -45,12 +45,7 @@ fn main() -> anyhow::Result<()> {
     };
 
     let mut resolver = Resolver::new(addr.to_string(), args.tcp)?;
-    let (response, resp_bytes) = resolver.resolve(&args.domain, args.record_type)?;
-    if args.tcp {
-        println!("TCP response received from {addr}, size: {resp_bytes} bytes");
-    } else {
-        println!("UDP response received from {addr}, size: {resp_bytes} bytes");
-    }
+    let (response, _resp_bytes) = resolver.resolve(&args.domain, &args.record_type)?;
 
     let res_header = response.header();
     if res_header.is_truncated {
@@ -58,12 +53,13 @@ fn main() -> anyhow::Result<()> {
     }
 
     println!(
-        "ID: {}, Questions: {}, Answers: {}, NS: {}, Additional: {}",
+        "ID: {}, Questions: {}, Answers: {}, NS: {}, Additional: {}, AA: {}",
         res_header.id,
         res_header.qd_count,
         res_header.an_count,
         res_header.ns_count,
-        res_header.ar_count
+        res_header.ar_count,
+        res_header.is_authoritative
     );
 
     println!("\nQuestions:");

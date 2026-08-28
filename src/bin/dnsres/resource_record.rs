@@ -6,7 +6,7 @@
 
 use std::{
     fmt::Display,
-    net::{Ipv4Addr, Ipv6Addr},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
 };
 
 use anyhow::anyhow;
@@ -20,6 +20,7 @@ pub enum Record {
     A(ARecord),
     Aaaa(AaaaRecord),
     Ns(NsRecord),
+    Soa(SoaRecord),
 }
 
 #[derive(Debug)]
@@ -41,6 +42,13 @@ pub struct AaaaRecord {
     domain: String,
     ttl: u32,
     address: Ipv6Addr,
+}
+
+#[derive(Debug)]
+pub struct SoaRecord {
+    mname: String,
+    rname: String,
+    ttl: u32,
 }
 
 impl Record {
@@ -66,7 +74,7 @@ impl Record {
         offset += 2;
 
         // data offset might be needed to domain names in NS records
-        let data_offset = offset;
+        let mut data_offset = offset;
         let data = bytes[offset..(offset + data_len as usize)].to_vec();
         offset += data_len as usize;
 
@@ -94,6 +102,13 @@ impl Record {
                 })
             }
 
+            (RecordType::Soa, RecordClass::IN) => {
+                let (mname, mname_bytes) = domain::decode(bytes, data_offset);
+                data_offset += mname_bytes;
+                let (rname, _rname_bytes) = domain::decode(bytes, data_offset);
+                Self::Soa(SoaRecord { mname, rname, ttl })
+            }
+
             (RecordType::Ns, RecordClass::IN) => {
                 let (ns_domain, _) = domain::decode(bytes, data_offset);
                 Self::Ns(NsRecord {
@@ -104,6 +119,33 @@ impl Record {
             }
         };
         Ok((record, offset - record_offset))
+    }
+
+    /// Gets the IP address from the given record
+    pub fn ip(&self) -> Option<IpAddr> {
+        match self {
+            Record::A(ARecord { address, .. }) => Some(IpAddr::V4(*address)),
+            Self::Aaaa(AaaaRecord { address, .. }) => Some(IpAddr::V6(*address)),
+            Self::Ns(_) | Self::Soa(_) => None,
+        }
+    }
+
+    /// Gets the domain name from the given record
+    pub fn domain(&self) -> &String {
+        match self {
+            Record::A(ARecord { domain, .. })
+            | Self::Aaaa(AaaaRecord { domain, .. })
+            | Self::Ns(NsRecord { domain, .. }) => domain,
+            Record::Soa(SoaRecord { mname, .. }) => mname,
+        }
+    }
+
+    /// Gets the name server domain name from the given record if it's NS
+    pub fn ns_domain(&self) -> Option<&String> {
+        match self {
+            Record::A(_) | Self::Aaaa(_) | Self::Soa(_) => None,
+            Self::Ns(NsRecord { ns_domain, .. }) => Some(ns_domain),
+        }
     }
 }
 
@@ -125,6 +167,9 @@ impl Display for Record {
                 ns_domain,
                 ttl,
             }) => write!(f, "{domain}\t{ttl}\tNS\t{ns_domain}"),
+            Record::Soa(SoaRecord { mname, rname, ttl }) => {
+                write!(f, "{mname}\t{rname}\t{ttl}\tSOA")
+            }
         }
     }
 }
@@ -140,6 +185,7 @@ impl Display for Record {
 pub enum RecordType {
     A,
     Ns,
+    Soa,
     Aaaa,
 }
 
@@ -148,6 +194,7 @@ impl RecordType {
         match byte {
             1 => Ok(Self::A),
             2 => Ok(Self::Ns),
+            6 => Ok(Self::Soa),
             28 => Ok(Self::Aaaa),
             _ => Err(anyhow!("invalid or unsupported record type: {byte}")),
         }
@@ -157,6 +204,7 @@ impl RecordType {
         let code: u16 = match self {
             RecordType::A => 1,
             RecordType::Ns => 2,
+            RecordType::Soa => 6,
             RecordType::Aaaa => 28,
         };
         code.to_be_bytes()
@@ -168,6 +216,7 @@ impl Display for RecordType {
         let record_type_str = match self {
             Self::A => "A",
             Self::Ns => "NS",
+            Self::Soa => "SOA",
             Self::Aaaa => "AAAA",
         };
         write!(f, "{record_type_str}")
