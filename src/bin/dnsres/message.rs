@@ -36,11 +36,7 @@ impl Query {
             ar_count: 0,
         };
 
-        let question = Question {
-            domain: String::from(domain),
-            query_type,
-            query_class: RecordClass::IN,
-        };
+        let question = Question::new(String::from(domain), query_type, RecordClass::IN);
 
         let message = Message {
             header,

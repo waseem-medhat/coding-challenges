@@ -65,8 +65,8 @@ fn main() -> anyhow::Result<()> {
     println!("\nQuestions:");
     println!(
         "{}  {}",
-        response.question().domain,
-        response.question().query_type
+        response.question().domain(),
+        response.question().query_type()
     );
 
     if response.answer_records().is_empty() {

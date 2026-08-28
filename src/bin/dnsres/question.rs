@@ -10,12 +10,32 @@ use crate::resource_record::{RecordClass, RecordType};
 /// A DNS message question
 #[derive(Debug)]
 pub struct Question {
-    pub domain: String,
-    pub query_type: RecordType,
-    pub query_class: RecordClass,
+    domain: String,
+    query_type: RecordType,
+    query_class: RecordClass,
 }
 
 impl Question {
+    pub fn new(domain: String, query_type: RecordType, query_class: RecordClass) -> Self {
+        Self {
+            domain,
+            query_type,
+            query_class,
+        }
+    }
+
+    pub fn domain(&self) -> &String {
+        &self.domain
+    }
+
+    pub fn query_type(&self) -> &RecordType {
+        &self.query_type
+    }
+
+    // pub fn query_class(&self) -> &RecordClass {
+    //     &self.query_class
+    // }
+
     /// Parses the DNS question from the given byte slice
     pub fn from_bytes(bytes: &[u8]) -> anyhow::Result<(Self, usize)> {
         let (domain, n_domain_bytes) = domain::decode(bytes, 0);
