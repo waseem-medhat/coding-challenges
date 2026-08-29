@@ -7,6 +7,8 @@
 //!
 //! [4.1. Messages Format](https://datatracker.ietf.org/doc/html/rfc1035#section-4.1)
 
+use anyhow::anyhow;
+
 use crate::header::Header;
 use crate::question::Question;
 use crate::resource_record::{Record, RecordClass, RecordType};
@@ -49,8 +51,14 @@ impl Query {
         Self { message }
     }
 
-    pub fn to_bytes(&self) -> Vec<u8> {
-        self.message.to_bytes()
+    fn message(&self) -> &Message {
+        &self.message
+    }
+}
+
+impl From<&Query> for Vec<u8> {
+    fn from(value: &Query) -> Self {
+        value.message().into()
     }
 }
 
@@ -61,11 +69,6 @@ pub struct Response {
 }
 
 impl Response {
-    pub fn from_bytes(response_bytes: &[u8]) -> anyhow::Result<Self> {
-        let message = Message::from_bytes(response_bytes)?;
-        Ok(Self { message })
-    }
-
     pub fn header(&self) -> &Header {
         &self.message.header
     }
@@ -87,6 +90,15 @@ impl Response {
     }
 }
 
+impl TryFrom<&[u8]> for Response {
+    type Error = anyhow::Error;
+
+    fn try_from(value: &[u8]) -> anyhow::Result<Self> {
+        let message = Message::try_from(value)?;
+        Ok(Self { message })
+    }
+}
+
 /// A DNS message
 #[derive(Debug)]
 struct Message {
@@ -97,25 +109,26 @@ struct Message {
     additional_records: Vec<Record>,
 }
 
-impl Message {
-    /// Parses the DNS header from the given bytes
-    fn from_bytes(response_bytes: &[u8]) -> anyhow::Result<Self> {
-        let header_bytes = &response_bytes[..12]
+impl TryFrom<&[u8]> for Message {
+    type Error = anyhow::Error;
+
+    fn try_from(value: &[u8]) -> anyhow::Result<Self> {
+        let header_bytes = value[..12]
             .as_array()
-            .expect("there must be 12 bytes for the header");
-        let header = Header::from_bytes(header_bytes);
+            .ok_or(anyhow!("there must be 12 bytes for the header"))?;
+        let header = Header::from(header_bytes);
         let mut offset = 12;
 
-        let (question, n_question_bytes) = Question::from_bytes(&response_bytes[offset..])?;
+        let (question, n_question_bytes) = Question::parse(&value[offset..])?;
         offset += n_question_bytes;
 
         let answer_count = header.an_count as usize;
         let mut answer_records = Vec::with_capacity(answer_count);
         for _ in 0..answer_count {
-            if response_bytes.get(offset).is_none() {
+            if value.get(offset).is_none() {
                 break;
             }
-            let (record, n_record_bytes) = Record::from_bytes(response_bytes, offset)?;
+            let (record, n_record_bytes) = Record::from_bytes(value, offset)?;
             answer_records.push(record);
             offset += n_record_bytes;
         }
@@ -123,10 +136,10 @@ impl Message {
         let authority_count = header.ns_count as usize;
         let mut authority_records = Vec::with_capacity(authority_count);
         for _ in 0..authority_count {
-            if response_bytes.get(offset).is_none() {
+            if value.get(offset).is_none() {
                 break;
             }
-            let (record, n_record_bytes) = Record::from_bytes(response_bytes, offset)?;
+            let (record, n_record_bytes) = Record::from_bytes(value, offset)?;
             authority_records.push(record);
             offset += n_record_bytes;
         }
@@ -134,10 +147,10 @@ impl Message {
         let additional_count = header.ar_count as usize;
         let mut additional_records = Vec::with_capacity(additional_count);
         for _ in 0..additional_count {
-            if response_bytes.get(offset).is_none() {
+            if value.get(offset).is_none() {
                 break;
             }
-            let (record, n_record_bytes) = Record::from_bytes(response_bytes, offset)?;
+            let (record, n_record_bytes) = Record::from_bytes(value, offset)?;
             additional_records.push(record);
             offset += n_record_bytes;
         }
@@ -152,11 +165,17 @@ impl Message {
 
         Ok(message)
     }
+}
 
-    fn to_bytes(&self) -> Vec<u8> {
-        let mut encoded = Vec::with_capacity(96);
-        encoded.append(&mut self.header.to_bytes().to_vec());
-        encoded.append(&mut self.question.to_bytes());
+impl From<&Message> for Vec<u8> {
+    fn from(value: &Message) -> Self {
+        let mut encoded = Self::with_capacity(96);
+
+        let header_bytes: [u8; 12] = (&value.header).into();
+        encoded.extend_from_slice(&header_bytes);
+
+        let mut question_bytes: Vec<u8> = (&value.question).into();
+        encoded.append(&mut question_bytes);
         encoded
     }
 }
@@ -172,7 +191,7 @@ mod test {
             0x6e, 0x73, 0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, 0x00,
             0x00, 0x01, 0x00, 0x01,
         ];
-        let query = Query::new("dns.google.com", RecordType::A).to_bytes();
+        let query: Vec<u8> = (&Query::new("dns.google.com", RecordType::A)).into();
         assert_eq!(query[2..], expect[2..]);
     }
 }

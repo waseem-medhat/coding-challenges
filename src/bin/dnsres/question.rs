@@ -24,20 +24,8 @@ impl Question {
         }
     }
 
-    pub fn domain(&self) -> &String {
-        &self.domain
-    }
-
-    pub fn query_type(&self) -> &RecordType {
-        &self.query_type
-    }
-
-    pub fn query_class(&self) -> &RecordClass {
-        &self.query_class
-    }
-
     /// Parses the DNS question from the given byte slice
-    pub fn from_bytes(bytes: &[u8]) -> anyhow::Result<(Self, usize)> {
+    pub fn parse(bytes: &[u8]) -> anyhow::Result<(Self, usize)> {
         let (domain, n_domain_bytes) = domain::decode(bytes, 0);
         let query_type = RecordType::try_from([bytes[n_domain_bytes], bytes[n_domain_bytes + 1]])?;
         let query_class =
@@ -52,15 +40,28 @@ impl Question {
         Ok((question, n_domain_bytes + 4))
     }
 
-    /// Encodes the DNS question into a vector of bytes
-    pub fn to_bytes(&self) -> Vec<u8> {
-        let mut encoded = Vec::new();
-        encoded.append(&mut domain::encode(&self.domain));
+    pub fn domain(&self) -> &String {
+        &self.domain
+    }
 
-        let query_type: [u8; 2] = self.query_type().into();
+    pub fn query_type(&self) -> &RecordType {
+        &self.query_type
+    }
+
+    pub fn query_class(&self) -> &RecordClass {
+        &self.query_class
+    }
+}
+
+impl From<&Question> for Vec<u8> {
+    fn from(value: &Question) -> Self {
+        let mut encoded = Self::new();
+        encoded.append(&mut domain::encode(value.domain()));
+
+        let query_type: [u8; 2] = value.query_type().into();
         encoded.extend_from_slice(&query_type);
 
-        let query_class: [u8; 2] = self.query_class().into();
+        let query_class: [u8; 2] = value.query_class().into();
         encoded.extend_from_slice(&query_class);
         encoded
     }

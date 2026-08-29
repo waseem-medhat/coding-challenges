@@ -48,10 +48,10 @@ pub struct Header {
     pub ar_count: u16,
 }
 
-impl Header {
-    /// Parses the DNS header from the given 12-byte array
-    pub fn from_bytes(header_bytes: &[u8; 12]) -> Self {
-        // masks for the 1st byte of flags
+impl Header {}
+
+impl From<&[u8; 12]> for Header {
+    fn from(value: &[u8; 12]) -> Self {
         const MASK_QR: u8 = 0b1000_0000;
         const MASK_OPCODE: u8 = 0b0111_1000;
         const MASK_AA: u8 = 0b0000_0100;
@@ -63,54 +63,55 @@ impl Header {
         const MASK_RCODE: u8 = 0b0000_1111;
 
         Self {
-            id: u16::from_be_bytes([header_bytes[0], header_bytes[1]]),
+            id: u16::from_be_bytes([value[0], value[1]]),
 
-            is_response: (header_bytes[2] & MASK_QR) != 0,
-            opcode: (header_bytes[2] & MASK_OPCODE) << 3,
-            is_authoritative: (header_bytes[2] & MASK_AA) != 0,
-            is_truncated: (header_bytes[2] & MASK_TC) != 0,
-            recursion_desired: (header_bytes[2] & MASK_RD) != 0,
+            is_response: (value[2] & MASK_QR) != 0,
+            opcode: (value[2] & MASK_OPCODE) << 3,
+            is_authoritative: (value[2] & MASK_AA) != 0,
+            is_truncated: (value[2] & MASK_TC) != 0,
+            recursion_desired: (value[2] & MASK_RD) != 0,
 
-            recursion_available: (header_bytes[3] & MASK_RA) != 0,
-            response_code: header_bytes[3] & MASK_RCODE,
+            recursion_available: (value[3] & MASK_RA) != 0,
+            response_code: value[3] & MASK_RCODE,
 
-            qd_count: u16::from_be_bytes([header_bytes[4], header_bytes[5]]),
-            an_count: u16::from_be_bytes([header_bytes[6], header_bytes[7]]),
-            ns_count: u16::from_be_bytes([header_bytes[8], header_bytes[9]]),
-            ar_count: u16::from_be_bytes([header_bytes[10], header_bytes[11]]),
+            qd_count: u16::from_be_bytes([value[4], value[5]]),
+            an_count: u16::from_be_bytes([value[6], value[7]]),
+            ns_count: u16::from_be_bytes([value[8], value[9]]),
+            ar_count: u16::from_be_bytes([value[10], value[11]]),
         }
     }
+}
 
-    /// Encodes the header into bytes
-    pub fn to_bytes(&self) -> [u8; 12] {
+impl From<&Header> for [u8; 12] {
+    fn from(value: &Header) -> Self {
         let mut encoded = [0u8; 12];
         let mut offset = 0;
 
-        encoded[offset..offset + 2].copy_from_slice(&self.id.to_be_bytes());
+        encoded[offset..offset + 2].copy_from_slice(&value.id.to_be_bytes());
         offset += 2;
 
-        let flags_first_byte = (u8::from(self.is_response) << 7)
-            + (self.opcode << 3)
-            + (u8::from(self.is_authoritative) << 2)
-            + (u8::from(self.recursion_desired));
+        let flags_first_byte = (u8::from(value.is_response) << 7)
+            + (value.opcode << 3)
+            + (u8::from(value.is_authoritative) << 2)
+            + (u8::from(value.recursion_desired));
         encoded[offset] = flags_first_byte;
         offset += 1;
 
         // TODO: remove the assumption that recursion_available is always zero
-        let flags_second_byte = self.response_code;
+        let flags_second_byte = value.response_code;
         encoded[offset] = flags_second_byte;
         offset += 1;
 
-        encoded[offset..offset + 2].copy_from_slice(&self.qd_count.to_be_bytes());
+        encoded[offset..offset + 2].copy_from_slice(&value.qd_count.to_be_bytes());
         offset += 2;
 
-        encoded[offset..offset + 2].copy_from_slice(&self.an_count.to_be_bytes());
+        encoded[offset..offset + 2].copy_from_slice(&value.an_count.to_be_bytes());
         offset += 2;
 
-        encoded[offset..offset + 2].copy_from_slice(&self.ns_count.to_be_bytes());
+        encoded[offset..offset + 2].copy_from_slice(&value.ns_count.to_be_bytes());
         offset += 2;
 
-        encoded[offset..offset + 2].copy_from_slice(&self.ar_count.to_be_bytes());
+        encoded[offset..offset + 2].copy_from_slice(&value.ar_count.to_be_bytes());
         encoded
     }
 }
@@ -121,7 +122,7 @@ mod test {
 
     #[test]
     fn header_encoding() {
-        let header = Header {
+        let header = &Header {
             id: 0x16,
             is_response: false,
             response_code: 0,
@@ -135,10 +136,11 @@ mod test {
             ns_count: 0,
             ar_count: 0,
         };
-        let expect = [
+        let expect: [u8; 12] = [
             0x00, 0x16, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         ];
-        assert_eq!(header.to_bytes(), expect);
+        let got: [u8; 12] = header.into();
+        assert_eq!(expect, got);
     }
 
     #[test]
@@ -160,6 +162,7 @@ mod test {
             ns_count: 0,
             ar_count: 0,
         };
-        assert_eq!(Header::from_bytes(&header_bytes), expect);
+        let got = Header::from(&header_bytes);
+        assert_eq!(expect, got);
     }
 }

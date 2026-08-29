@@ -44,15 +44,16 @@ impl Resolver {
         domain: &str,
         record_type: &RecordType,
     ) -> anyhow::Result<(Response, usize)> {
-        let message = Query::new(domain, record_type.clone()).to_bytes();
+        let message = &Query::new(domain, record_type.clone());
+        let message_bytes: Vec<u8> = message.into();
 
         let resp_bytes = match &mut self.conn {
-            ResolverConn::Tcp(stream) => send_tcp_message(&message, stream)?,
-            ResolverConn::Udp(socket) => send_udp_message(&message, socket, &self.target)?,
+            ResolverConn::Tcp(stream) => send_tcp_message(&message_bytes, stream)?,
+            ResolverConn::Udp(socket) => send_udp_message(&message_bytes, socket, &self.target)?,
         };
 
         let mut response =
-            Response::from_bytes(resp_bytes.as_slice()).context("couldn't parse response")?;
+            Response::try_from(resp_bytes.as_slice()).context("couldn't parse response")?;
         println!(
             "response received from {}, size: {} bytes",
             self.target,
@@ -94,15 +95,16 @@ impl Resolver {
                 let mut next_stream =
                     TcpStream::connect((next_ip, 53)).context("couldn't connect tcp")?;
 
-                let next_message = if is_referral {
-                    &message
+                let next_message_bytes = if is_referral {
+                    &message_bytes
                 } else {
-                    &Query::new(authority_record.domain(), RecordType::Ns).to_bytes()
+                    let new_message = &Query::new(authority_record.domain(), RecordType::Ns);
+                    &new_message.into()
                 };
-                let resp_bytes = send_tcp_message(next_message, &mut next_stream)?;
+                let resp_bytes = send_tcp_message(next_message_bytes, &mut next_stream)?;
 
-                response = Response::from_bytes(resp_bytes.as_slice())
-                    .context("couldn't parse response")?;
+                response =
+                    Response::try_from(resp_bytes.as_slice()).context("couldn't parse response")?;
 
                 println!(
                     "response received from {}, size: {} bytes",
