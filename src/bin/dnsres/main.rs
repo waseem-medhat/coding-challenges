@@ -1,9 +1,11 @@
 //! Coding Challenges - DNS Resolver
 //!
 //! - Challenge: <https://codingchallenges.fyi/challenges/challenge-dns-resolver>
-//! - Status: **in progress**
+//! - Status: **meets challenge requirements**
 //! - TODO
-//!   - Complete challenge
+//!   - Use `resolv.conf`
+//!   - Refactor/improve resolver logic
+//!   - Add validation, outcome enum
 //!   - Testing
 
 mod domain;
@@ -22,13 +24,18 @@ const ADDR_ROOT_DNS: &str = "198.41.0.4:53";
 
 #[derive(Parser)]
 struct Args {
-    /// Domain to look up
+    /// Domain name to look up
     #[arg()]
     domain: String,
 
     /// Record type
     #[arg(value_enum)]
     record_type: RecordType,
+
+    /// Enable trace mode where the tool sends iterative queries instead of delegating recursion to
+    /// the name server
+    #[arg(long, default_value_t = false)]
+    trace: bool,
 
     /// Use TCP for the queries
     #[arg(long, default_value_t = false)]
@@ -38,13 +45,13 @@ struct Args {
 fn main() -> anyhow::Result<()> {
     let args = Args::parse();
 
-    // TODO: handle this better
-    let addr = match args.record_type {
-        RecordType::A => ADDR_GOOGLE_DNS,
-        _ => ADDR_ROOT_DNS,
+    let addr = if args.trace {
+        ADDR_ROOT_DNS
+    } else {
+        ADDR_GOOGLE_DNS
     };
 
-    let mut resolver = Resolver::new(addr.to_string(), args.tcp)?;
+    let mut resolver = Resolver::new(addr.to_string(), args.tcp, args.trace)?;
     let (response, _resp_bytes) = resolver.resolve(&args.domain, &args.record_type)?;
 
     let res_header = response.header();

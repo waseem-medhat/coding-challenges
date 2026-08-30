@@ -20,9 +20,8 @@ pub struct Query {
 }
 
 impl Query {
-    pub fn new(domain: &str, query_type: RecordType) -> Self {
+    pub fn new(domain: &str, query_type: RecordType, recursion_desired: bool) -> Self {
         let id: u16 = rand::random();
-        let recursion_desired = matches!(query_type, RecordType::A);
         let header = Header {
             id,
             is_response: false,
@@ -191,7 +190,7 @@ mod test {
             0x6e, 0x73, 0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, 0x00,
             0x00, 0x01, 0x00, 0x01,
         ];
-        let query: Vec<u8> = (&Query::new("dns.google.com", RecordType::A)).into();
+        let query: Vec<u8> = (&Query::new("dns.google.com", RecordType::A, true)).into();
         assert_eq!(query[2..], expect[2..]);
     }
 }

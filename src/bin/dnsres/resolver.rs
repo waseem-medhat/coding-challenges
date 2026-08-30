@@ -3,7 +3,7 @@ use std::{
     net::{TcpStream, UdpSocket},
 };
 
-use anyhow::{Context, anyhow};
+use anyhow::{Context, anyhow, bail};
 
 use crate::{
     message::{Query, Response},
@@ -14,6 +14,7 @@ use crate::{
 pub struct Resolver {
     target: String,
     conn: ResolverConn,
+    trace: bool,
 }
 
 enum ResolverConn {
@@ -22,12 +23,13 @@ enum ResolverConn {
 }
 
 impl Resolver {
-    pub fn new(addr: String, use_tcp: bool) -> anyhow::Result<Self> {
+    pub fn new(addr: String, use_tcp: bool, trace: bool) -> anyhow::Result<Self> {
         if use_tcp {
             let stream = TcpStream::connect(&addr).context("couldn't connect tcp")?;
             let resolver = Self {
                 target: addr,
                 conn: ResolverConn::Tcp(stream),
+                trace,
             };
             return Ok(resolver);
         }
@@ -35,6 +37,7 @@ impl Resolver {
         let resolver = Self {
             target: addr,
             conn: ResolverConn::Udp(socket),
+            trace,
         };
         Ok(resolver)
     }
@@ -44,7 +47,8 @@ impl Resolver {
         domain: &str,
         record_type: &RecordType,
     ) -> anyhow::Result<(Response, usize)> {
-        let message = &Query::new(domain, record_type.clone());
+        let recursion_desired = !self.trace;
+        let message = &Query::new(domain, record_type.clone(), recursion_desired);
         let message_bytes: Vec<u8> = message.into();
 
         let resp_bytes = match &mut self.conn {
@@ -60,27 +64,24 @@ impl Resolver {
             resp_bytes.len(),
         );
 
-        if matches!(record_type, RecordType::Ns) {
-            #[allow(clippy::reversed_empty_ranges)]
-            for i in 1..=2 {
-                let is_referral = response.answer_records().is_empty();
+        if self.trace {
+            loop {
+                if !response.answer_records().is_empty() {
+                    break;
+                }
+                if response.authority_records().is_empty() {
+                    bail!("both answer and authority sections are empty");
+                }
 
-                let authority_record = if is_referral {
-                    println!("hop {i} is a referral");
-                    response
-                        .authority_records()
-                        .first()
-                        .ok_or(anyhow!("no records to pick for next step"))?
-                } else {
-                    response
-                        .answer_records()
-                        .first()
-                        .ok_or(anyhow!("no records to pick for next step"))?
+                let authority_record = response
+                    .authority_records()
+                    .first()
+                    .ok_or(anyhow!("no records to pick for next step"))?;
+
+                let Some(authority_ns_domain) = authority_record.ns_domain() else {
+                    eprintln!("dead end!");
+                    break;
                 };
-
-                let authority_ns_domain = authority_record
-                    .ns_domain()
-                    .ok_or(anyhow!("expecting an NS domain in the authority record"))?;
 
                 let next_ip = response
                     .additional_records()
@@ -90,18 +91,10 @@ impl Resolver {
                     .ip()
                     .ok_or(anyhow!("next record didn't have an ip addr"))?;
 
-                println!("next target is {authority_ns_domain} ({next_ip})");
-
                 let mut next_stream =
                     TcpStream::connect((next_ip, 53)).context("couldn't connect tcp")?;
 
-                let next_message_bytes = if is_referral {
-                    &message_bytes
-                } else {
-                    let new_message = &Query::new(authority_record.domain(), RecordType::Ns);
-                    &new_message.into()
-                };
-                let resp_bytes = send_tcp_message(next_message_bytes, &mut next_stream)?;
+                let resp_bytes = send_tcp_message(&message_bytes, &mut next_stream)?;
 
                 response =
                     Response::try_from(resp_bytes.as_slice()).context("couldn't parse response")?;
