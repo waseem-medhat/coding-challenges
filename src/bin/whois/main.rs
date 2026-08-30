@@ -1,0 +1,41 @@
+//! # Coding Challenges - Port Scanner
+//!
+//! - Challenge: <https://codingchallenges.fyi/challenges/challenge-port-scanner>
+//! - Status: **in progress**
+//! - TODO
+//!   - Complete challenge
+//!   - Testing
+
+use std::{
+    io::{Read, Write},
+    net::TcpStream,
+};
+
+use anyhow::Context;
+use clap::Parser;
+
+#[derive(Parser)]
+struct Args {
+    domain: String,
+}
+
+const IANA_HOSTNAME: &str = "whois.iana.org";
+
+fn main() -> anyhow::Result<()> {
+    let args = Args::parse();
+
+    let mut stream = TcpStream::connect((IANA_HOSTNAME, 43)).context("couldn't connect tcp")?;
+
+    let message = args.domain + "\r\n";
+    stream
+        .write_all(message.as_bytes())
+        .context("couldn't send message")?;
+
+    let mut response = String::new();
+    stream
+        .read_to_string(&mut response)
+        .context("couldn't receive response")?;
+
+    println!("{response}");
+    Ok(())
+}

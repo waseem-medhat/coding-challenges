@@ -6,7 +6,7 @@
 //!   - Complete challenge
 //!   - Testing
 //!   - Feature parity with original tool
-//!
+
 mod config;
 mod scanner;
 
