@@ -6,6 +6,8 @@
 //!   - Complete challenge
 //!   - Testing
 
+mod response;
+
 use std::{
     io::{Read, Write},
     net::TcpStream,
@@ -13,6 +15,8 @@ use std::{
 
 use anyhow::Context;
 use clap::Parser;
+
+use crate::response::Response;
 
 #[derive(Parser)]
 struct Args {
@@ -31,11 +35,13 @@ fn main() -> anyhow::Result<()> {
         .write_all(message.as_bytes())
         .context("couldn't send message")?;
 
-    let mut response = String::new();
+    let mut response_str = String::new();
     stream
-        .read_to_string(&mut response)
+        .read_to_string(&mut response_str)
         .context("couldn't receive response")?;
 
-    println!("{response}");
+    let response = Response::parse(&response_str)?;
+    println!("{response_str}");
+    println!("{response:#?}");
     Ok(())
 }
