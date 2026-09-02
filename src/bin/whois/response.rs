@@ -3,7 +3,7 @@ use jiff::civil::Date;
 
 #[derive(Debug, Default)]
 pub struct Response {
-    pub refer: String,
+    pub refer: Option<String>,
     pub domain: String,
     pub organization: Organization,
     pub contacts: Vec<Contact>,
@@ -15,16 +15,15 @@ pub struct Response {
     pub created: Date,
     pub changed: Date,
     pub source: String,
+    pub unparsed: String,
 }
 
 impl Response {
     pub fn parse(response_str: &str) -> anyhow::Result<Self> {
         let mut parser = Parser::default();
-
-        for line in response_str.lines() {
-            parser.parse_line(line)?;
-        }
-
+        response_str
+            .lines()
+            .try_for_each(|line| parser.parse_line(line))?;
         Ok(parser.response)
     }
 }
@@ -36,6 +35,7 @@ pub struct Organization {
 }
 
 #[derive(Debug, Default)]
+#[allow(dead_code)]
 pub struct Contact {
     role: String,
     name: String,
@@ -125,8 +125,8 @@ impl Parser {
             };
             self.response.contacts.push(contact);
             self.state = ParserState::Contact;
-        } else if let Some(refer_line) = line.strip_prefix("refer:") {
-            self.response.refer = refer_line.trim().to_string();
+        } else if let Some(refer_line) = strip_refer_line(line) {
+            self.response.refer = Some(refer_line.trim().to_string());
         } else if let Some(domain_line) = line.strip_prefix("domain:") {
             self.response.domain = domain_line.trim().to_string();
         } else if let Some(source_line) = line.strip_prefix("source:") {
@@ -152,11 +152,31 @@ impl Parser {
                 .context("couldn't parse changed date")?;
             self.response.changed = changed;
         } else {
-            bail!("unrecognized line while parsing single: {line}");
+            self.response.unparsed.push_str(line);
+            self.response.unparsed.push('\n');
         }
 
         Ok(())
     }
+}
+
+fn strip_refer_line(line: &str) -> Option<&str> {
+    let prefixes = [
+        "refer:",
+        "Whois Server:",
+        "Registrar WHOIS Server:",
+        "ReferralServer:  whois://",
+        "ReferralServer:  rwhois://",
+        "descr:          region. Please query",
+    ];
+
+    for prefix in prefixes {
+        if let Some(refer_line) = line.trim().strip_prefix(prefix) {
+            return Some(refer_line);
+        }
+    }
+
+    None
 }
 
 #[derive(Debug, Default)]
