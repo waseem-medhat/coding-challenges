@@ -1,21 +1,38 @@
-use macroquad::{shapes::draw_line, text::draw_text};
-
-use crate::{
-    colors,
-    consts::{
-        BORDER_LG_THICKNESS, BORDER_SM_THICKNESS, CELL_SIDE_LENGTH, MARGIN, NUMBER_ROW_HEIGHT,
-    },
+use macroquad::{
+    shapes::{draw_line, draw_rectangle},
+    text::draw_text,
 };
 
-pub fn draw_number_row() {
-    #[allow(clippy::cast_precision_loss)]
+const MARGIN: f32 = 40.0;
+const BORDER_SM_THICKNESS: f32 = 1.0;
+const BORDER_LG_THICKNESS: f32 = 3.0;
+const CELL_SIDE_LENGTH: f32 = 60.0;
+const NUM_ROW_MARGIN: f32 = 20.0;
+
+use crate::{colors, ui};
+
+pub fn draw_number_row(selected_number: u8, highlighted_number: Option<u8>) {
+    if let Some(num) = highlighted_number {
+        draw_rectangle(
+            ui::x_cell_start(num - 1),
+            ui::y_num_row_start(),
+            CELL_SIDE_LENGTH,
+            CELL_SIDE_LENGTH,
+            colors::HIGHLIGHT,
+        );
+    }
+
     for i in 1..=9 {
         draw_text(
             i.to_string(),
-            MARGIN + CELL_SIDE_LENGTH * (i as f32) - CELL_SIDE_LENGTH / 2.0 - 10.0,
-            MARGIN + CELL_SIDE_LENGTH * 9.0 + NUMBER_ROW_HEIGHT / 2.0,
+            x_cell_start(i) - CELL_SIDE_LENGTH / 2.0 - 10.0,
+            y_num_row_start() + CELL_SIDE_LENGTH / 2.0 + 10.0,
             40.0,
-            colors::BORDER_LG,
+            if i == selected_number {
+                colors::SELECTED_NUM
+            } else {
+                colors::DESELECTED_NUM
+            },
         );
     }
 }
@@ -26,52 +43,77 @@ pub fn draw_grid() {
 }
 
 fn draw_small_grid() {
-    #[allow(clippy::cast_precision_loss)]
     for i in 0..=9 {
         draw_line(
-            MARGIN,
-            MARGIN + (i as f32) * CELL_SIDE_LENGTH,
-            MARGIN + CELL_SIDE_LENGTH * 9.0,
-            MARGIN + (i as f32) * CELL_SIDE_LENGTH,
+            x_cell_start(0),
+            y_cell_start(i),
+            x_cell_start(9),
+            y_cell_start(i),
             BORDER_SM_THICKNESS,
             colors::BORDER_SM,
         );
     }
 
-    #[allow(clippy::cast_precision_loss)]
-    for i in 0..=9 {
+    for i in 0u8..=9 {
         draw_line(
-            MARGIN + (i as f32) * CELL_SIDE_LENGTH,
-            MARGIN,
-            MARGIN + (i as f32) * CELL_SIDE_LENGTH,
-            MARGIN + CELL_SIDE_LENGTH * 9.0,
+            y_cell_start(i),
+            x_cell_start(0),
+            y_cell_start(i),
+            x_cell_start(9),
             BORDER_SM_THICKNESS,
             colors::BORDER_SM,
         );
     }
 }
+
 fn draw_large_grid() {
-    #[allow(clippy::cast_precision_loss)]
     for i in 0..=3 {
         draw_line(
-            MARGIN + (i as f32) * CELL_SIDE_LENGTH * 3.0,
-            MARGIN,
-            MARGIN + (i as f32) * CELL_SIDE_LENGTH * 3.0,
-            MARGIN + CELL_SIDE_LENGTH * 9.0,
+            y_cell_start(0),
+            x_cell_start(i * 3),
+            y_cell_start(9),
+            x_cell_start(i * 3),
             BORDER_LG_THICKNESS,
             colors::BORDER_LG,
         );
     }
 
-    #[allow(clippy::cast_precision_loss)]
     for i in 0..=3 {
         draw_line(
-            MARGIN,
-            MARGIN + (i as f32) * CELL_SIDE_LENGTH * 3.0,
-            MARGIN + CELL_SIDE_LENGTH * 9.0,
-            MARGIN + (i as f32) * CELL_SIDE_LENGTH * 3.0,
+            x_cell_start(i * 3),
+            y_cell_start(0),
+            x_cell_start(i * 3),
+            y_cell_start(9),
             BORDER_LG_THICKNESS,
             colors::BORDER_LG,
         );
     }
+}
+
+pub fn margin() -> f32 {
+    MARGIN
+}
+
+pub fn num_row_margin() -> f32 {
+    NUM_ROW_MARGIN
+}
+
+pub fn cell_side_length() -> f32 {
+    CELL_SIDE_LENGTH
+}
+
+pub fn x_cell_start(cell_index: u8) -> f32 {
+    MARGIN + CELL_SIDE_LENGTH * f32::from(cell_index)
+}
+
+pub fn y_cell_start(cell_index: u8) -> f32 {
+    MARGIN + CELL_SIDE_LENGTH * f32::from(cell_index)
+}
+
+pub fn y_num_row_start() -> f32 {
+    y_cell_start(9) + NUM_ROW_MARGIN + 1.0
+}
+
+pub fn y_num_row_end() -> f32 {
+    y_num_row_start() + CELL_SIDE_LENGTH
 }
