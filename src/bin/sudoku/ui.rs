@@ -42,18 +42,6 @@ pub fn draw_grid() {
     draw_large_grid();
 }
 
-pub fn draw_highlight(coord: Option<(u8, u8)>) {
-    if let Some((x, y)) = coord {
-        draw_rectangle(
-            ui::x_cell_start(x),
-            ui::y_cell_start(y),
-            CELL_SIDE_LENGTH,
-            CELL_SIDE_LENGTH,
-            colors::HIGHLIGHT,
-        );
-    }
-}
-
 fn draw_small_grid() {
     for i in 0..=9 {
         draw_line(
@@ -99,6 +87,34 @@ fn draw_large_grid() {
             BORDER_LG_THICKNESS,
             colors::BORDER_LG,
         );
+    }
+}
+
+pub fn draw_highlight(coord: Option<(u8, u8)>) {
+    if let Some((x, y)) = coord {
+        draw_rectangle(
+            ui::x_cell_start(y),
+            ui::y_cell_start(x),
+            CELL_SIDE_LENGTH,
+            CELL_SIDE_LENGTH,
+            colors::HIGHLIGHT,
+        );
+    }
+}
+
+pub fn draw_numbers(board: [[Option<u8>; 9]; 9]) {
+    for row_idx in 0u8..9 {
+        for col_idx in 0u8..9 {
+            if let Some(num) = board[row_idx as usize][col_idx as usize] {
+                draw_text(
+                    num.to_string(),
+                    x_cell_start(col_idx + 1) - CELL_SIDE_LENGTH / 2.0 - 10.0,
+                    y_cell_start(row_idx) + CELL_SIDE_LENGTH / 2.0 + 10.0,
+                    40.0,
+                    colors::SELECTED_NUM,
+                );
+            }
+        }
     }
 }
 

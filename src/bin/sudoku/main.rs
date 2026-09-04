@@ -25,6 +25,7 @@ async fn main() {
         clear_background(colors::BG);
         ui::draw_grid();
         ui::draw_highlight(state.highlighted_cell);
+        ui::draw_numbers(state.board);
         ui::draw_number_row(state.selected_num, state.highlighted_num);
 
         let (x, y) = mouse_position();
@@ -33,6 +34,9 @@ async fn main() {
             match ClickEvent::from_coords(x, y) {
                 None => {}
                 Some(ClickEvent::SelectNum(num)) => state.selected_num = num,
+                Some(ClickEvent::FillCell(x, y)) => {
+                    state.board[x as usize][y as usize] = Some(state.selected_num);
+                }
             }
         }
 
