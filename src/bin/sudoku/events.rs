@@ -22,6 +22,7 @@ impl ClickEvent {
 
 pub enum HoverEvent {
     HighlightNum(u8),
+    HighlightCell(u8, u8),
 }
 
 impl HoverEvent {
@@ -33,6 +34,19 @@ impl HoverEvent {
             #[allow(clippy::cast_sign_loss)]
             if (0i8..9).contains(&selected_index) {
                 return Some(Self::HighlightNum(selected_index as u8 + 1));
+            }
+        }
+
+        for row_idx in 0..9 {
+            #[allow(clippy::cast_sign_loss)]
+            if (ui::y_cell_start(row_idx)..ui::y_cell_start(row_idx + 1)).contains(&y) {
+                for col_idx in 0..9 {
+                    if (ui::x_cell_start(col_idx)..ui::x_cell_start(col_idx + 1)).contains(&x) {
+                        let selected_row = num_row_index_from_x_coord(x);
+                        let selected_col = num_row_index_from_x_coord(y);
+                        return Some(Self::HighlightCell(selected_row as u8, selected_col as u8));
+                    }
+                }
             }
         }
 

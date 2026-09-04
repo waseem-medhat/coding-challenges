@@ -42,6 +42,18 @@ pub fn draw_grid() {
     draw_large_grid();
 }
 
+pub fn draw_highlight(coord: Option<(u8, u8)>) {
+    if let Some((x, y)) = coord {
+        draw_rectangle(
+            ui::x_cell_start(x),
+            ui::y_cell_start(y),
+            CELL_SIDE_LENGTH,
+            CELL_SIDE_LENGTH,
+            colors::HIGHLIGHT,
+        );
+    }
+}
+
 fn draw_small_grid() {
     for i in 0..=9 {
         draw_line(

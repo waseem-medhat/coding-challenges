@@ -7,34 +7,42 @@
 
 mod colors;
 mod events;
+mod state;
 mod ui;
 
 use macroquad::prelude::*;
 
-use crate::events::{ClickEvent, HoverEvent};
+use crate::{
+    events::{ClickEvent, HoverEvent},
+    state::State,
+};
 
 #[macroquad::main(window_conf)]
 async fn main() {
-    let mut selected_num = 4;
-    let mut highlighted_num = None;
+    let mut state = State::new();
 
     loop {
         clear_background(colors::BG);
         ui::draw_grid();
-        ui::draw_number_row(selected_num, highlighted_num);
+        ui::draw_highlight(state.highlighted_cell);
+        ui::draw_number_row(state.selected_num, state.highlighted_num);
 
         let (x, y) = mouse_position();
 
         if is_mouse_button_pressed(MouseButton::Left) {
             match ClickEvent::from_coords(x, y) {
                 None => {}
-                Some(ClickEvent::SelectNum(num)) => selected_num = num,
+                Some(ClickEvent::SelectNum(num)) => state.selected_num = num,
             }
         }
 
         match HoverEvent::from_coords(x, y) {
-            None => highlighted_num = None,
-            Some(HoverEvent::HighlightNum(num)) => highlighted_num = Some(num),
+            Some(HoverEvent::HighlightNum(num)) => state.highlighted_num = Some(num),
+            Some(HoverEvent::HighlightCell(x, y)) => state.highlighted_cell = Some((x, y)),
+            None => {
+                state.highlighted_num = None;
+                state.highlighted_cell = None;
+            }
         }
 
         next_frame().await;
