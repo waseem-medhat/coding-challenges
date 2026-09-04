@@ -102,10 +102,11 @@ pub fn draw_highlight(coord: Option<(u8, u8)>) {
     }
 }
 
-pub fn draw_numbers(board: [[Option<u8>; 9]; 9]) {
+pub fn draw_numbers(board: [[u8; 9]; 9]) {
     for row_idx in 0u8..9 {
         for col_idx in 0u8..9 {
-            if let Some(num) = board[row_idx as usize][col_idx as usize] {
+            let num = board[row_idx as usize][col_idx as usize];
+            if num > 0 {
                 draw_text(
                     num.to_string(),
                     x_cell_start(col_idx + 1) - CELL_SIDE_LENGTH / 2.0 - 10.0,

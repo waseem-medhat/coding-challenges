@@ -9,6 +9,7 @@ mod colors;
 mod events;
 mod state;
 mod ui;
+mod validation;
 
 use macroquad::prelude::*;
 
@@ -35,7 +36,12 @@ async fn main() {
                 None => {}
                 Some(ClickEvent::SelectNum(num)) => state.selected_num = num,
                 Some(ClickEvent::FillCell(x, y)) => {
-                    state.board[x as usize][y as usize] = Some(state.selected_num);
+                    let current_num = state.board[x as usize][y as usize];
+                    state.board[x as usize][y as usize] = if current_num == state.selected_num {
+                        0
+                    } else {
+                        state.selected_num
+                    };
                 }
             }
         }
