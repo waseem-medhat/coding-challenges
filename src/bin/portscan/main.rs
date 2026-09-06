@@ -5,20 +5,28 @@
 //! - TODO
 //!   - Complete challenge
 //!   - Testing
-//!   - Feature parity with original tool
+//!   - Scan top/well known ports
 
-mod config;
 mod scanner;
 
 use std::sync::Arc;
 use std::time::Instant;
 
+use clap::Parser;
 use tokio::sync::Semaphore;
 
-use crate::{
-    config::Config,
-    scanner::{ScanOutcome, with_port},
-};
+use crate::scanner::{ScanOutcome, with_port};
+
+#[derive(Parser)]
+struct Args {
+    /// Host(s) to scan
+    #[arg(long)]
+    hosts: String,
+
+    /// Port to scan (if none provided, all ports are scanned)
+    #[arg(long)]
+    port: Option<u16>,
+}
 
 struct OutcomeReport {
     host: String,
@@ -28,36 +36,38 @@ struct OutcomeReport {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    let args = Args::parse();
+
     let started_at = Instant::now();
-    let config = Config::from_args()?;
-    run(config).await?;
+    run(args).await?;
     let elapsed = started_at.elapsed();
-    println!("\nRan for {elapsed:?}");
+    println!("\nRan for {elapsed:.3?}");
     Ok(())
 }
 
-async fn run(config: Config) -> anyhow::Result<()> {
-    let (hosts, ports, report_closed_ports) = match config {
-        Config::Vanilla(hosts) => {
-            println!("Scanning host(s): {} (vanilla)", hosts.join(","));
-            (hosts, (1..=65535).collect(), false)
-        }
-        Config::SinglePort(hosts, port) => {
-            println!("Scanning host(s): {} port: {}", hosts.join(","), port);
-            (hosts, vec![port], true)
-        }
+async fn run(args: Args) -> anyhow::Result<()> {
+    print!("Scanning host(s): {}", args.hosts);
+
+    let ports = if let Some(port) = args.port {
+        println!(" port: {port}");
+        vec![port]
+    } else {
+        println!();
+        (1..=65535).collect()
     };
+
+    let hosts: Vec<&str> = args.hosts.split(',').collect();
 
     let semaphore = Arc::new(Semaphore::new(100));
     let mut outcomes = Vec::with_capacity(hosts.len() * ports.len());
     let mut join_handles = Vec::with_capacity(hosts.len() * ports.len());
 
-    for host in &hosts {
+    for host in hosts {
         // initial host check
         const CHECK_PORT: u16 = 80;
         if let ScanOutcome::ResolveFailed(e) = with_port(host, CHECK_PORT) {
             outcomes.push(OutcomeReport {
-                host: host.clone(),
+                host: host.to_owned(),
                 port: CHECK_PORT,
                 outcome: ScanOutcome::ResolveFailed(e),
             });
@@ -67,7 +77,7 @@ async fn run(config: Config) -> anyhow::Result<()> {
 
         for port in &ports {
             let semaphore = semaphore.clone();
-            let host = host.clone();
+            let host = host.to_owned();
             let port = *port;
             let join_handle = tokio::spawn(async move {
                 let _permit = semaphore.acquire().await.unwrap();
@@ -94,8 +104,8 @@ async fn run(config: Config) -> anyhow::Result<()> {
                 break;
             }
             ScanOutcome::Open => println!("Port {} is open", report.port),
-            ScanOutcome::Closed if report_closed_ports => {
-                println!("Port {} is closed", report.port);
+            ScanOutcome::Closed if let Some(port) = args.port => {
+                println!("Port {port} is closed");
             }
             ScanOutcome::Closed => {}
             ScanOutcome::TimedOut => println!("Port {} timed out", report.port),
