@@ -8,14 +8,16 @@
 //!   - Scan top/well known ports
 
 mod scanner;
+mod tcp_header;
 
 use std::sync::Arc;
 use std::time::Instant;
 
+use anyhow::bail;
 use clap::Parser;
 use tokio::sync::Semaphore;
 
-use crate::scanner::{ScanOutcome, with_port};
+use crate::scanner::{ScanOutcome, syn, vanilla};
 
 #[derive(Parser)]
 struct Args {
@@ -26,6 +28,10 @@ struct Args {
     /// Port to scan (if none provided, all ports are scanned)
     #[arg(long)]
     port: Option<u16>,
+
+    /// Use SYN scan instead of vanilla
+    #[arg(long, default_value_t = false)]
+    syn: bool,
 }
 
 struct OutcomeReport {
@@ -65,7 +71,12 @@ async fn run(args: Args) -> anyhow::Result<()> {
     for host in hosts {
         // initial host check
         const CHECK_PORT: u16 = 80;
-        if let ScanOutcome::ResolveFailed(e) = with_port(host, CHECK_PORT) {
+        let resolve_outcome = if args.syn {
+            syn(host, CHECK_PORT)
+        } else {
+            vanilla(host, CHECK_PORT)
+        };
+        if let ScanOutcome::ResolveFailed(e) = resolve_outcome {
             outcomes.push(OutcomeReport {
                 host: host.to_owned(),
                 port: CHECK_PORT,
@@ -75,13 +86,17 @@ async fn run(args: Args) -> anyhow::Result<()> {
             break;
         }
 
+        if let ScanOutcome::Unexpected(e) = resolve_outcome {
+            bail!("{e}");
+        }
+
         for port in &ports {
             let semaphore = semaphore.clone();
             let host = host.to_owned();
             let port = *port;
             let join_handle = tokio::spawn(async move {
                 let _permit = semaphore.acquire().await.unwrap();
-                let outcome = with_port(&host, port);
+                let outcome = vanilla(&host, port);
                 OutcomeReport {
                     host,
                     port,
