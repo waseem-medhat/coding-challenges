@@ -35,7 +35,7 @@ struct Args {
     host: Option<String>,
 
     /// Port number
-    port: u16,
+    ports: String,
 }
 
 fn main() -> anyhow::Result<ExitCode> {
@@ -43,25 +43,39 @@ fn main() -> anyhow::Result<ExitCode> {
 
     if args.listen {
         let mut resp = [0u8; 1024];
+        let port: u16 = args.ports.parse().context("invalid port")?;
         if args.udp {
-            listen_udp(args.port, &mut resp)?;
+            listen_udp(port, &mut resp)?;
         } else {
-            listen_tcp(args.port, &mut resp)?;
+            listen_tcp(port, &mut resp)?;
         }
         return Ok(ExitCode::SUCCESS);
     }
 
     if args.check {
-        match args.host {
-            None => bail!("-z requires a host"),
-            Some(host) => {
-                if TcpStream::connect((host.as_str(), args.port)).is_err() {
-                    return Ok(ExitCode::FAILURE);
+        let Some(host) = args.host else {
+            bail!("-z requires a host");
+        };
+
+        if let Some((range_start, range_end)) = args.ports.split_once('-') {
+            let range_start: u16 = range_start.parse().context("invalid port")?;
+            let range_end: u16 = range_end.parse().context("invalid port")?;
+            for port in range_start..=range_end {
+                if TcpStream::connect((host.as_str(), port)).is_ok() {
+                    println!("Connection to {host} port {port} [tcp] succeeded!");
+                    return Ok(ExitCode::SUCCESS);
                 }
-                println!("Connection to {host} port {} [tcp] succeeded!", args.port);
-                return Ok(ExitCode::SUCCESS);
             }
+            return Ok(ExitCode::FAILURE);
         }
+
+        // single port
+        let port: u16 = args.ports.parse().context("invalid port")?;
+        if TcpStream::connect((host.as_str(), port)).is_ok() {
+            println!("Connection to {host} port {port} [tcp] succeeded!");
+            return Ok(ExitCode::SUCCESS);
+        }
+        return Ok(ExitCode::FAILURE);
     }
 
     unimplemented!()
