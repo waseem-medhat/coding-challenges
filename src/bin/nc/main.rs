@@ -7,8 +7,9 @@
 //!
 
 use std::{
-    io::Read,
+    io::{Read, Write},
     net::{TcpListener, TcpStream, UdpSocket},
+    ops::RangeInclusive,
     process::ExitCode,
 };
 
@@ -34,8 +35,18 @@ struct Args {
     #[arg(required_unless_present = "listen")]
     host: Option<String>,
 
+    /// Host name
+    #[arg(short = 'p', conflicts_with = "check")]
+    source_port: Option<u16>,
+
     /// Port number
-    ports: String,
+    #[arg(required_unless_present = "listen")]
+    destination_ports: Option<String>,
+}
+
+enum DestPort {
+    Single(u16),
+    Range(RangeInclusive<u16>),
 }
 
 fn main() -> anyhow::Result<ExitCode> {
@@ -43,7 +54,7 @@ fn main() -> anyhow::Result<ExitCode> {
 
     if args.listen {
         let mut resp = [0u8; 1024];
-        let port: u16 = args.ports.parse().context("invalid port")?;
+        let port: u16 = args.source_port.expect("expected a source port");
         if args.udp {
             listen_udp(port, &mut resp)?;
         } else {
@@ -56,36 +67,54 @@ fn main() -> anyhow::Result<ExitCode> {
         let Some(host) = args.host else {
             bail!("-z requires a host");
         };
+        let Some(ports) = args.destination_ports else {
+            bail!("expected destination port(s)");
+        };
 
-        if let Some((range_start, range_end)) = args.ports.split_once('-') {
+        let dest_port = if let Some((range_start, range_end)) = ports.split_once('-') {
             let range_start: u16 = range_start.parse().context("invalid port")?;
             let range_end: u16 = range_end.parse().context("invalid port")?;
-            for port in range_start..=range_end {
-                if TcpStream::connect((host.as_str(), port)).is_ok() {
+            DestPort::Range(range_start..=range_end)
+        } else {
+            let parsed: u16 = ports.parse().context("invalid port")?;
+            DestPort::Single(parsed)
+        };
+
+        match dest_port {
+            DestPort::Range(range) => {
+                for port in range {
+                    if check_tcp(&host, port) {
+                        println!("Connection to {host} port {port} [tcp] succeeded!");
+                        return Ok(ExitCode::SUCCESS);
+                    }
+                }
+                return Ok(ExitCode::FAILURE);
+            }
+            DestPort::Single(port) => {
+                if check_tcp(&host, port) {
                     println!("Connection to {host} port {port} [tcp] succeeded!");
                     return Ok(ExitCode::SUCCESS);
                 }
+                return Ok(ExitCode::FAILURE);
             }
-            return Ok(ExitCode::FAILURE);
         }
-
-        // single port
-        let port: u16 = args.ports.parse().context("invalid port")?;
-        if TcpStream::connect((host.as_str(), port)).is_ok() {
-            println!("Connection to {host} port {port} [tcp] succeeded!");
-            return Ok(ExitCode::SUCCESS);
-        }
-        return Ok(ExitCode::FAILURE);
     }
 
     unimplemented!()
 }
 
 fn listen_udp(port: u16, resp: &mut [u8]) -> anyhow::Result<()> {
-    let udp_socket = UdpSocket::bind(("0.0.0.0", port))?;
+    let socket = UdpSocket::bind(("0.0.0.0", port))?;
     loop {
-        let (read_bytes, _addr) = udp_socket.recv_from(resp)?;
-        eprintln!("Got {read_bytes}b\n{}", String::from_utf8_lossy(resp));
+        let (read_bytes, sender_addr) = socket.recv_from(resp)?;
+        eprintln!(
+            "Got {read_bytes}b\n{}",
+            String::from_utf8_lossy(&resp[..read_bytes])
+        );
+        socket.send_to(
+            format!("I got {read_bytes}b from you\n").as_bytes(),
+            sender_addr,
+        )?;
     }
 }
 
@@ -94,7 +123,15 @@ fn listen_tcp(port: u16, resp: &mut [u8]) -> anyhow::Result<()> {
     for stream in listener.incoming() {
         let mut stream = stream.context("stream was an error")?;
         let read_bytes = stream.read(resp)?;
-        eprintln!("Got {read_bytes}b\n{}", String::from_utf8_lossy(resp));
+        eprintln!(
+            "Got {read_bytes}b\n{}",
+            String::from_utf8_lossy(&resp[..read_bytes])
+        );
+        stream.write_all(format!("I got {read_bytes}b from you\n").as_bytes())?;
     }
     Ok(())
+}
+
+fn check_tcp(host: &str, port: u16) -> bool {
+    TcpStream::connect((host, port)).is_ok()
 }
