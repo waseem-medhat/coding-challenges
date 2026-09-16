@@ -7,7 +7,7 @@
 //!
 
 use std::{
-    io::{Read, Write},
+    io::{self, Read, Write},
     net::{TcpListener, TcpStream, UdpSocket},
     ops::RangeInclusive,
     process::ExitCode,
@@ -15,7 +15,9 @@ use std::{
 
 use anyhow::{Context, bail};
 use clap::Parser;
+use coding_challenges::xxd;
 
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Parser)]
 #[command(allow_missing_positional = true)]
 struct Args {
@@ -32,12 +34,16 @@ struct Args {
     check: bool,
 
     /// Host name
-    #[arg(required_unless_present = "listen")]
-    host: Option<String>,
-
-    /// Host name
     #[arg(short = 'p', conflicts_with = "check")]
     source_port: Option<u16>,
+
+    /// Print a hex dump server-side
+    #[arg(short = 'x', default_value_t = false)]
+    hex_dump: bool,
+
+    /// Host name
+    #[arg(required_unless_present = "listen")]
+    host: Option<String>,
 
     /// Port number
     #[arg(required_unless_present = "listen")]
@@ -56,9 +62,9 @@ fn main() -> anyhow::Result<ExitCode> {
         let mut resp = [0u8; 1024];
         let port: u16 = args.source_port.expect("expected a source port");
         if args.udp {
-            listen_udp(port, &mut resp)?;
+            listen_udp(port, &mut resp, args.hex_dump)?;
         } else {
-            listen_tcp(port, &mut resp)?;
+            listen_tcp(port, &mut resp, args.hex_dump)?;
         }
         return Ok(ExitCode::SUCCESS);
     }
@@ -103,14 +109,16 @@ fn main() -> anyhow::Result<ExitCode> {
     unimplemented!()
 }
 
-fn listen_udp(port: u16, resp: &mut [u8]) -> anyhow::Result<()> {
+fn listen_udp(port: u16, resp: &mut [u8], hex_dump: bool) -> anyhow::Result<()> {
     let socket = UdpSocket::bind(("0.0.0.0", port))?;
     loop {
         let (read_bytes, sender_addr) = socket.recv_from(resp)?;
-        eprintln!(
-            "Got {read_bytes}b\n{}",
-            String::from_utf8_lossy(&resp[..read_bytes])
-        );
+        let mut slice: &[u8] = &resp[..read_bytes];
+        eprintln!("Got {read_bytes}b\n{}", String::from_utf8_lossy(slice));
+        if hex_dump {
+            let mut stdout = io::stdout().lock();
+            xxd::dump(&mut slice, &mut stdout)?;
+        }
         socket.send_to(
             format!("I got {read_bytes}b from you\n").as_bytes(),
             sender_addr,
@@ -118,15 +126,17 @@ fn listen_udp(port: u16, resp: &mut [u8]) -> anyhow::Result<()> {
     }
 }
 
-fn listen_tcp(port: u16, resp: &mut [u8]) -> anyhow::Result<()> {
+fn listen_tcp(port: u16, resp: &mut [u8], hex_dump: bool) -> anyhow::Result<()> {
     let listener = TcpListener::bind(("0.0.0.0", port)).context("couldn't bind tcp listener")?;
     for stream in listener.incoming() {
         let mut stream = stream.context("stream was an error")?;
         let read_bytes = stream.read(resp)?;
-        eprintln!(
-            "Got {read_bytes}b\n{}",
-            String::from_utf8_lossy(&resp[..read_bytes])
-        );
+        let mut slice: &[u8] = &resp[..read_bytes];
+        eprintln!("Got {read_bytes}b\n{}", String::from_utf8_lossy(slice));
+        if hex_dump {
+            let mut stdout = io::stdout().lock();
+            xxd::dump(&mut slice, &mut stdout)?;
+        }
         stream.write_all(format!("I got {read_bytes}b from you\n").as_bytes())?;
     }
     Ok(())
