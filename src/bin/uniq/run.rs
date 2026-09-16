@@ -1,5 +1,5 @@
 use crate::Args;
-use coding_challenges::helpers::{read_file_content, read_stdin_content};
+use coding_challenges::read_helpers::{read_file_content, read_stdin_content};
 
 pub fn run(args: Args) -> anyhow::Result<()> {
     let content = match args.input_file.as_str() {

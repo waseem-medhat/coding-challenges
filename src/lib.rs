@@ -1,4 +1,7 @@
 //! Supporting library for Coding Challenges
 
-/// Shared helpers used by multiple challenges
-pub mod helpers;
+/// Helpers used by CLIs that read from files or stdin
+pub mod read_helpers;
+
+/// Hex dump functions
+pub mod xxd;

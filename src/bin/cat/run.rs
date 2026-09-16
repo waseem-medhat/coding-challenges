@@ -1,7 +1,7 @@
 use std::io::{BufWriter, Write, stdout};
 
 use anyhow::Context;
-use coding_challenges::helpers::{read_file_content, read_stdin_content};
+use coding_challenges::read_helpers::{read_file_content, read_stdin_content};
 
 use crate::Args;
 
