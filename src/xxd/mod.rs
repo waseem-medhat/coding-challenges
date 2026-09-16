@@ -24,14 +24,22 @@ pub fn dump(bytes: &mut impl Read, writer: &mut impl Write) -> anyhow::Result<()
             if i.is_multiple_of(CHUNK_SIZE) {
                 write!(writer, " ")?;
             }
-            write!(writer, "{byte:02x}")?;
+            if i >= n_bytes_read {
+                // we passed the end of buf: print spaces for the remaining row
+                write!(writer, "  ")?;
+            } else {
+                write!(writer, "{byte:02x}")?;
+            }
         }
 
         // print text
         print!("  ");
-        for byte in buf {
-            if byte.is_ascii_alphanumeric() || byte.is_ascii_punctuation() || byte == b' ' {
-                write!(writer, "{}", byte as char)?;
+        for (i, byte) in buf.iter().enumerate() {
+            if i >= n_bytes_read {
+                // we passed the end of buf: print spaces for the remaining row
+                write!(writer, " ")?;
+            } else if byte.is_ascii_alphanumeric() || byte.is_ascii_punctuation() || *byte == b' ' {
+                write!(writer, "{}", *byte as char)?;
             } else {
                 write!(writer, ".")?;
             }
