@@ -3,8 +3,10 @@
 //! - Challenge: <https://codingchallenges.fyi/challenges/challenge-echo>
 //! - Status: **in progress**
 //! - TODO
-//!   - Ensure shutdown does not happen mid-response
-//!
+//!   - Handle ctrlc better
+//!   - TCP connection pooling
+//!   - Non crashing error handling
+//!   - Research reflection loops (CVE-1999-0103)
 
 use std::{
     io::{Read, Write},
@@ -51,7 +53,7 @@ fn start_udp() -> anyhow::Result<()> {
     let socket = UdpSocket::bind("0.0.0.0:7")?;
     println!("UDP echo service ready");
 
-    let mut buf = [0u8; 512];
+    let mut buf = [0u8; 1024];
     loop {
         let (n_bytes, sender_addr) = socket.recv_from(buf.as_mut_slice())?;
         println!("Got UDP datagram from {sender_addr}");
@@ -66,9 +68,9 @@ fn start_tcp() -> anyhow::Result<()> {
     for stream in listener.incoming() {
         let stream = &mut stream?;
         println!("Accepted TCP connection from {}", stream.peer_addr()?);
-        let mut buf = Vec::new();
-        stream.read_to_end(&mut buf)?;
-        stream.write_all(&buf)?;
+        let mut buf = [0u8; 1024];
+        let n_bytes = stream.read(&mut buf)?;
+        stream.write_all(&buf[..n_bytes])?;
     }
 
     Ok(())
