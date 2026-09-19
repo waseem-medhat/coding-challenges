@@ -4,8 +4,7 @@
 //! - Status: **in progress**
 //! - TODO
 //!   - Handle ctrlc better
-//!   - TCP connection pooling
-//!   - Non crashing error handling
+//!   - TCP connection pooling/concurrency
 //!   - Research reflection loops (CVE-1999-0103)
 
 use std::{
@@ -14,6 +13,8 @@ use std::{
     sync::{Arc, Condvar, Mutex},
     thread,
 };
+
+use anyhow::Context;
 
 fn main() -> anyhow::Result<()> {
     let mut tcp_handle = Some(thread::spawn(start_tcp));
@@ -50,27 +51,56 @@ fn main() -> anyhow::Result<()> {
 }
 
 fn start_udp() -> anyhow::Result<()> {
-    let socket = UdpSocket::bind("0.0.0.0:7")?;
+    let socket = UdpSocket::bind("0.0.0.0:7").context("couldn't bind udp socket")?;
     println!("UDP echo service ready");
 
     let mut buf = [0u8; 1024];
     loop {
-        let (n_bytes, sender_addr) = socket.recv_from(buf.as_mut_slice())?;
+        let (n_bytes, sender_addr) = match socket.recv_from(buf.as_mut_slice()) {
+            Err(e) => {
+                eprint!("Error receiving UDP packet: {e}");
+                continue;
+            }
+            Ok(pair) => pair,
+        };
         println!("Got UDP datagram from {sender_addr}");
-        socket.send_to(&buf[0..n_bytes], sender_addr)?;
+        if let Err(e) = socket.send_to(&buf[0..n_bytes], sender_addr) {
+            eprint!("Error echoing UDP packet back to sender: {e}");
+        }
     }
 }
 
 fn start_tcp() -> anyhow::Result<()> {
-    let listener = TcpListener::bind("0.0.0.0:7")?;
+    let listener = TcpListener::bind("0.0.0.0:7").context("couldn't bind tcp listener")?;
     println!("TCP echo service ready");
 
     for stream in listener.incoming() {
-        let stream = &mut stream?;
-        println!("Accepted TCP connection from {}", stream.peer_addr()?);
+        let mut stream = match stream {
+            Err(e) => {
+                eprint!("Error echoing UDP packet back to sender: {e}");
+                continue;
+            }
+            Ok(stream) => stream,
+        };
+        let peer_addr = match stream.peer_addr() {
+            Err(e) => {
+                eprint!("Error getting stream peer addr: {e}");
+                continue;
+            }
+            Ok(addr) => addr,
+        };
+        println!("Accepted TCP connection from {peer_addr}");
         let mut buf = [0u8; 1024];
-        let n_bytes = stream.read(&mut buf)?;
-        stream.write_all(&buf[..n_bytes])?;
+        let n_bytes = match stream.read(&mut buf) {
+            Err(e) => {
+                eprint!("Error receiving TCP packet: {e}");
+                continue;
+            }
+            Ok(n_bytes) => n_bytes,
+        };
+        if let Err(e) = stream.write_all(&buf[..n_bytes]) {
+            eprint!("Error echoing TCP packet back to sender: {e}");
+        }
     }
 
     Ok(())
