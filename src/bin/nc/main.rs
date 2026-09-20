@@ -4,18 +4,16 @@
 //! - Status: **in progress**
 //! - TODO
 //!   - Complete challenge
-//!
 
-use std::{
-    io::{self, Read, Write},
-    net::{TcpListener, TcpStream, UdpSocket},
-    ops::RangeInclusive,
-    process::ExitCode,
-};
+mod listener;
+mod probe;
+
+use std::process::ExitCode;
 
 use anyhow::{Context, bail};
 use clap::Parser;
-use coding_challenges::xxd;
+
+use crate::probe::DestPort;
 
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Parser)]
@@ -50,11 +48,6 @@ struct Args {
     destination_ports: Option<String>,
 }
 
-enum DestPort {
-    Single(u16),
-    Range(RangeInclusive<u16>),
-}
-
 fn main() -> anyhow::Result<ExitCode> {
     let args = Args::parse();
 
@@ -62,9 +55,9 @@ fn main() -> anyhow::Result<ExitCode> {
         let mut resp = [0u8; 1024];
         let port: u16 = args.source_port.expect("expected a source port");
         if args.udp {
-            listen_udp(port, &mut resp, args.hex_dump)?;
+            listener::udp(port, &mut resp, args.hex_dump)?;
         } else {
-            listen_tcp(port, &mut resp, args.hex_dump)?;
+            listener::tcp(port, &mut resp, args.hex_dump)?;
         }
         return Ok(ExitCode::SUCCESS);
     }
@@ -77,19 +70,12 @@ fn main() -> anyhow::Result<ExitCode> {
             bail!("expected destination port(s)");
         };
 
-        let dest_port = if let Some((range_start, range_end)) = ports.split_once('-') {
-            let range_start: u16 = range_start.parse().context("invalid port")?;
-            let range_end: u16 = range_end.parse().context("invalid port")?;
-            DestPort::Range(range_start..=range_end)
-        } else {
-            let parsed: u16 = ports.parse().context("invalid port")?;
-            DestPort::Single(parsed)
-        };
-
+        let dest_port =
+            probe::parse_dest_port(&ports).context("couldn't parse destination port(s)")?;
         match dest_port {
             DestPort::Range(range) => {
                 for port in range {
-                    if check_tcp(&host, port) {
+                    if probe::tcp(&host, port) {
                         println!("Connection to {host} port {port} [tcp] succeeded!");
                         return Ok(ExitCode::SUCCESS);
                     }
@@ -97,7 +83,7 @@ fn main() -> anyhow::Result<ExitCode> {
                 return Ok(ExitCode::FAILURE);
             }
             DestPort::Single(port) => {
-                if check_tcp(&host, port) {
+                if probe::tcp(&host, port) {
                     println!("Connection to {host} port {port} [tcp] succeeded!");
                     return Ok(ExitCode::SUCCESS);
                 }
@@ -107,41 +93,4 @@ fn main() -> anyhow::Result<ExitCode> {
     }
 
     unimplemented!()
-}
-
-fn listen_udp(port: u16, resp: &mut [u8], hex_dump: bool) -> anyhow::Result<()> {
-    let socket = UdpSocket::bind(("0.0.0.0", port))?;
-    loop {
-        let (read_bytes, sender_addr) = socket.recv_from(resp)?;
-        let mut slice: &[u8] = &resp[..read_bytes];
-        eprintln!("Got {read_bytes}b\n{}", String::from_utf8_lossy(slice));
-        if hex_dump {
-            let mut stdout = io::stdout().lock();
-            xxd::dump(&mut slice, &mut stdout)?;
-        }
-        socket.send_to(
-            format!("I got {read_bytes}b from you\n").as_bytes(),
-            sender_addr,
-        )?;
-    }
-}
-
-fn listen_tcp(port: u16, resp: &mut [u8], hex_dump: bool) -> anyhow::Result<()> {
-    let listener = TcpListener::bind(("0.0.0.0", port)).context("couldn't bind tcp listener")?;
-    for stream in listener.incoming() {
-        let mut stream = stream.context("stream was an error")?;
-        let read_bytes = stream.read(resp)?;
-        let mut slice: &[u8] = &resp[..read_bytes];
-        eprintln!("Got {read_bytes}b\n{}", String::from_utf8_lossy(slice));
-        if hex_dump {
-            let mut stdout = io::stdout().lock();
-            xxd::dump(&mut slice, &mut stdout)?;
-        }
-        stream.write_all(format!("I got {read_bytes}b from you\n").as_bytes())?;
-    }
-    Ok(())
-}
-
-fn check_tcp(host: &str, port: u16) -> bool {
-    TcpStream::connect((host, port)).is_ok()
 }
