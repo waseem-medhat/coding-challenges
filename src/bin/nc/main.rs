@@ -1,9 +1,9 @@
 //! Coding Challenges - netcat
 //!
 //! - Challenge: <https://codingchallenges.fyi/challenges/challenge-netcat>
-//! - Status: **in progress**
+//! - Status: **meets challenge requirements**
 //! - TODO
-//!   - Complete challenge
+//!   - Test more thoroughly
 
 mod listener;
 mod probe;
@@ -39,6 +39,10 @@ struct Args {
     #[arg(short = 'x', default_value_t = false)]
     hex_dump: bool,
 
+    /// Process to execute server-side and pass data to
+    #[arg(short = 'e')]
+    process: Option<String>,
+
     /// Host name
     #[arg(required_unless_present = "listen")]
     host: Option<String>,
@@ -57,7 +61,7 @@ fn main() -> anyhow::Result<ExitCode> {
         if args.udp {
             listener::udp(port, &mut resp, args.hex_dump)?;
         } else {
-            listener::tcp(port, &mut resp, args.hex_dump)?;
+            listener::tcp(port, &mut resp, args.hex_dump, args.process.as_ref())?;
         }
         return Ok(ExitCode::SUCCESS);
     }
