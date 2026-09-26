@@ -3,7 +3,7 @@
 //! - Challenge: <https://codingchallenges.fyi/challenges/challenge-memcached>
 //! - Status: **todo**
 
-use std::env;
+use std::{env, net::TcpListener};
 
 use anyhow::{Context, bail};
 
@@ -12,7 +12,12 @@ const DEFAULT_PORT: u16 = 11211;
 fn main() -> anyhow::Result<()> {
     let port = parse_port_arg()?;
 
-    println!("{port}");
+    println!("Listening on port {port}");
+    let listener = TcpListener::bind(("0.0.0.0", port)).context("couldn't start tcp listener")?;
+    for stream in listener.incoming() {
+        println!("Accepted connection from {:?}", stream?.peer_addr());
+    }
+
     Ok(())
 }
 
