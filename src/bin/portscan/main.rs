@@ -72,7 +72,7 @@ async fn run(args: Args) -> anyhow::Result<()> {
         // initial host check
         const CHECK_PORT: u16 = 80;
         let resolve_outcome = if args.syn {
-            syn(host, CHECK_PORT)
+            syn(host, CHECK_PORT)?
         } else {
             vanilla(host, CHECK_PORT)
         };
