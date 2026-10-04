@@ -72,9 +72,10 @@ async fn run(args: Args) -> anyhow::Result<()> {
         // initial host check
         const CHECK_PORT: u16 = 80;
         let resolve_outcome = if args.syn {
-            syn(host, CHECK_PORT)?
+            // TODO: handle multiple ports
+            syn(host, ports[0])?
         } else {
-            vanilla(host, CHECK_PORT)
+            vanilla(host, ports[0])
         };
         if let ScanOutcome::ResolveFailed(e) = resolve_outcome {
             outcomes.push(OutcomeReport {

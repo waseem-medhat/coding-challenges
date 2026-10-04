@@ -40,7 +40,7 @@ pub fn vanilla(host: &str, port: u16) -> ScanOutcome {
 // TODO: anyhow::Result<ScanOutcome>
 // or Result<(), ScanError> ???
 pub fn syn(host: &str, port: u16) -> anyhow::Result<ScanOutcome> {
-    let pcap_jh = start_pcap();
+    let pcap_jh = start_pcap(port);
 
     let host_addr = match resolve(host, port) {
         Err(e) => return Ok(ScanOutcome::ResolveFailed(e)),
@@ -68,10 +68,15 @@ pub fn syn(host: &str, port: u16) -> anyhow::Result<ScanOutcome> {
         .send_to(&syn_header, &host_addr.into())
         .context("couldn't send to socket")?;
 
-    println!("socket bound on addr: {:?}", socket.local_addr()?);
-    pcap_jh.join().unwrap().context("pcap error")?;
+    let cap_result = pcap_jh.join().unwrap().context("pcap error");
 
-    todo!();
+    cap_result.map(|got_syn_ack| {
+        if got_syn_ack {
+            ScanOutcome::Open
+        } else {
+            ScanOutcome::Closed
+        }
+    })
 
     // let mut buf = [MaybeUninit::<u8>::uninit(); 1024];
     // match socket.recv_from(&mut buf) {
@@ -90,59 +95,47 @@ fn resolve(host: &str, port: u16) -> anyhow::Result<SocketAddr> {
         .ok_or(anyhow!("resolving {host} yielded zero addrs"))
 }
 
-fn start_pcap() -> std::thread::JoinHandle<anyhow::Result<()>> {
+fn start_pcap(filter_port: u16) -> std::thread::JoinHandle<anyhow::Result<bool>> {
     std::thread::spawn(move || {
-        let mut cap = pcap::Capture::from_device("en0")
+        let mut cap = pcap::Capture::from_device("lo0")
             .context("couldn't create capture")?
             .promisc(true)
             .timeout(2000)
             .open()
             .context("couldn't open cap device")?;
 
-        cap.filter("tcp", true)?;
+        cap.filter(&format!("tcp src port {filter_port}"), true)?;
 
-        if !matches!(cap.get_datalink(), pcap::Linktype::ETHERNET) {
-            bail!("cap should be on ethernet datalink");
+        if !matches!(cap.get_datalink(), pcap::Linktype::NULL) {
+            bail!(
+                "cap should be on null datalink (from loopback device): got {:?}",
+                cap.get_datalink(),
+            );
         }
 
-        for _ in 0..30 {
-            let packet = match cap.next_packet() {
-                Ok(packet) => packet,
-                Err(pcap::Error::TimeoutExpired) => continue,
-                Err(e) => bail!("error getting next packet: {e}"),
-            };
+        let packet = match cap.next_packet() {
+            Ok(packet) => packet,
+            Err(pcap::Error::TimeoutExpired) => return Ok(false),
+            Err(e) => bail!("error getting next packet: {e}"),
+        };
 
-            let ethernet_packet = etherparse::SlicedPacket::from_ethernet(packet.data)
-                .context("couldn't parse ethernet packet")?;
+        // exclude
+        let packet_ip_data = &packet.data[4..];
 
-            let Some(network_slice) = ethernet_packet.net else {
-                bail!("expected packet to contain network data");
-            };
+        let ip_packet = etherparse::SlicedPacket::from_ip(packet_ip_data)
+            .context("couldn't parse ip packet")?;
 
-            let (src_ip, dst_ip) = if let etherparse::NetSlice::Ipv4(ipv4_slice) = network_slice {
-                let ipv4_header = ipv4_slice.header();
-                (ipv4_header.source_addr(), ipv4_header.destination_addr())
-            } else {
-                bail!("expected ipv4 header")
-            };
+        let Some(transport_slice) = ip_packet.transport else {
+            bail!("expected packet to contain transport data");
+        };
 
-            let Some(transport_slice) = ethernet_packet.transport else {
-                bail!("expected packet to contain transport data");
-            };
-
-            let (src_port, dst_port, _data) =
-                if let etherparse::TransportSlice::Tcp(tcp_slice) = transport_slice {
-                    (
-                        tcp_slice.source_port(),
-                        tcp_slice.destination_port(),
-                        tcp_slice.payload(),
-                    )
-                } else {
-                    bail!("expected tcp header")
-                };
-
-            println!("{src_ip}:{src_port} -> {dst_ip}:{dst_port}\n");
+        if let etherparse::TransportSlice::Tcp(tcp_slice) = transport_slice
+            && tcp_slice.syn()
+            && tcp_slice.ack()
+        {
+            Ok(true)
+        } else {
+            Ok(false)
         }
-        Ok(())
     })
 }
