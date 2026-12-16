@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 anyhow = "1.0"
 assert_cmd = "2.2.2"
+axum = "0.8.9"
 bytecount = "0.6.9"
 clap = { version = "4.6.1", features = ["derive"] }
 ctrlc = "3.5.2"
