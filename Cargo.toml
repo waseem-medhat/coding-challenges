@@ -12,6 +12,7 @@ clap = { version = "4.6.1", features = ["derive"] }
 ctrlc = "3.5.2"
 dns-lookup = "3.0.1"
 etherparse = "0.21.0"
+http = "1.6.0"
 jiff = "0.2.35"
 macroquad = "0.4.16"
 pcap = "2.5.0"
@@ -19,6 +20,7 @@ predicates = "3.1.4"
 rand = "0.10.2"
 socket2 = { version = "0.6.5", features = ["all"] }
 tokio = { version = "1.53.0", features = ["sync", "macros", "rt-multi-thread"] }
+ureq = "3.6.0"
 
 [lints.rust]
 missing_docs = "warn"
