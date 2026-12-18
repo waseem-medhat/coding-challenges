@@ -1,7 +1,7 @@
 //! Coding Challenges - Load Balancer
 //!
 //! - Challenge: <https://codingchallenges.fyi/challenges/challenge-load-balancer/>
-//! - Status: **in progress**
+//! - Status: **meets requirements**
 
 use std::{
     sync::{Arc, Mutex},
@@ -32,6 +32,7 @@ struct AppState {
 
 struct Backend {
     url: String,
+    health_endpoint: String,
     healthy: Arc<Mutex<bool>>,
 }
 
@@ -56,22 +57,23 @@ impl AppState {
 
 #[tokio::main]
 async fn main() {
-    let req_agent_config = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(5)))
-        .build();
+    let state = init_app_state();
+    let state_clone = state.clone();
 
-    let backends: Vec<Backend> = TEST_BE_URLS
-        .iter()
-        .map(|u| Backend {
-            url: String::from(*u),
-            healthy: Arc::new(Mutex::new(check_health(u))),
-        })
-        .collect();
-
-    let state = Arc::new(AppState {
-        req_agent: req_agent_config.into(),
-        seq: Arc::new(Mutex::new(0)),
-        backends,
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(5));
+        let mut seq = 0;
+        loop {
+            interval.tick().await;
+            let be = &state_clone.backends[seq];
+            let health_url = format!("{}{}", be.url, be.health_endpoint);
+            let current_healthy = check_health(&health_url);
+            let mut healthy_guard = be.healthy.lock().unwrap();
+            if current_healthy != *healthy_guard {
+                *healthy_guard = current_healthy;
+            }
+            seq = (seq + 1) % state_clone.backends.len();
+        }
     });
 
     let app = Router::new()
@@ -115,4 +117,26 @@ async fn handle_forward(
 
 fn check_health(url: &str) -> bool {
     ureq::get(url).call().is_ok()
+}
+
+fn init_app_state() -> Arc<AppState> {
+    let req_agent_config = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(5)))
+        .build();
+
+    // TODO: replace with configurable BEs
+    let backends: Vec<Backend> = TEST_BE_URLS
+        .iter()
+        .map(|u| Backend {
+            url: String::from(*u),
+            health_endpoint: String::from("/"),
+            healthy: Arc::new(Mutex::new(check_health(u))),
+        })
+        .collect();
+
+    Arc::new(AppState {
+        req_agent: req_agent_config.into(),
+        seq: Arc::new(Mutex::new(0)),
+        backends,
+    })
 }
