@@ -18,19 +18,39 @@ use axum::{
 use http::StatusCode;
 use tokio::net::TcpListener;
 
-const TEST_PORTS: [u16; 3] = [8080, 8081, 8082];
+const TEST_BE_URLS: [&str; 3] = [
+    "http://localhost:8080",
+    "http://localhost:8081",
+    "http://localhost:8082",
+];
 
 struct AppState {
     req_agent: ureq::Agent,
+    backends: Vec<Backend>,
     seq: Arc<Mutex<usize>>,
 }
 
+struct Backend {
+    url: String,
+    healthy: Arc<Mutex<bool>>,
+}
+
 impl AppState {
-    fn get_port(&self) -> u16 {
-        let mut seq = self.seq.lock().unwrap();
-        let port = TEST_PORTS[*seq];
-        *seq = (*seq + 1) % TEST_PORTS.len();
-        port
+    fn get_next_backend(&self) -> Option<&str> {
+        let mut seq_guard = self.seq.lock().unwrap();
+        let mut seq = *seq_guard;
+
+        for _ in 0..self.backends.len() {
+            let be = &self.backends[seq];
+            let healthy_guard = be.healthy.lock().unwrap();
+            seq = (seq + 1) % self.backends.len();
+            if *healthy_guard {
+                *seq_guard = seq;
+                return Some(&be.url);
+            }
+        }
+
+        None
     }
 }
 
@@ -40,9 +60,18 @@ async fn main() {
         .timeout_global(Some(Duration::from_secs(5)))
         .build();
 
+    let backends: Vec<Backend> = TEST_BE_URLS
+        .iter()
+        .map(|u| Backend {
+            url: String::from(*u),
+            healthy: Arc::new(Mutex::new(check_health(u))),
+        })
+        .collect();
+
     let state = Arc::new(AppState {
         req_agent: req_agent_config.into(),
         seq: Arc::new(Mutex::new(0)),
+        backends,
     });
 
     let app = Router::new()
@@ -58,17 +87,24 @@ async fn handle_forward(
     State(state): State<Arc<AppState>>,
     req: Request,
 ) -> Result<Response, StatusCode> {
-    let port = state.get_port();
-    let fw_uri = format!("http://{}:{port}{}", get_host(&req), req.uri());
-    println!("Forwarding request to {fw_uri}");
+    let be_uri = state
+        .get_next_backend()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+
+    println!("Forwarding request to {be_uri}");
 
     let fw_req = http::Request::builder()
         .method(req.method())
-        .uri(fw_uri)
+        .uri(be_uri)
         .body(())
-        .unwrap();
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    let (parts, mut body) = state.req_agent.run(fw_req).unwrap().into_parts();
+    let (parts, mut body) = state
+        .req_agent
+        .run(fw_req)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .into_parts();
+
     let body_bytes = body.read_to_vec().unwrap();
     let mut resp = Response::new(Body::from(body_bytes));
     *resp.status_mut() = parts.status;
@@ -77,12 +113,6 @@ async fn handle_forward(
     Ok(resp)
 }
 
-fn get_host(req: &Request) -> String {
-    match req.headers().get("host") {
-        None => String::new(),
-        Some(host_val) => match host_val.to_str() {
-            Err(_) => String::new(),
-            Ok(host_str) => String::from(host_str),
-        },
-    }
+fn check_health(url: &str) -> bool {
+    ureq::get(url).call().is_ok()
 }
